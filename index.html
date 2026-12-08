@@ -820,6 +820,8 @@
   }
 </style>
 
+<script src="./acceso-pin.js?v=9.5"></script>
+<script src="./historial-deuda.js?v=9.5"></script>
 </head>
 
 <body class="bg-slate-100 text-slate-800 antialiased">
@@ -1316,6 +1318,7 @@
             <button onclick="openFacturasProv()" class="fin-acc">📄<span>Facturas por proveedor</span></button>
             <button onclick="openReportePagos()" class="fin-acc">📊<span>Reporte de pagos</span></button>
             <button onclick="openDeuda()" class="fin-acc">➕<span>Nueva deuda</span></button>
+            <button onclick="openHistorialDeuda()" class="fin-acc">🕘<span>Historial de deuda</span></button>
           </div>
           <div class="flex flex-wrap gap-2 mt-2">
             <button onclick="openImportarFinanzas()" class="text-[11px] bg-slate-100 text-slate-600 px-3 py-1.5 rounded-lg font-semibold">📤 Importar Excel</button>
@@ -1363,7 +1366,7 @@
       <div class="desk-actions">
         <button id="cfNuevoPago" type="button" onclick="openPagoProv()" class="desk-btn desk-btn-main" hidden>Registrar pago</button>
         <button type="button" onclick="exportarConciliacionFacturas()" class="desk-btn">Exportar día a Excel</button>
-        <button type="button" onclick="guardarReferenciasConciliacion()" class="desk-btn">Guardar referencias</button>
+        <button type="button" id="cfGuardarReferencias" onclick="guardarReferenciasConciliacion()" class="desk-btn">Guardar referencias</button>
       </div>
     </div>
     <div class="desk-panel desk-filters">
@@ -1392,6 +1395,7 @@
     <div class="flex flex-wrap gap-2 mb-3">
       <button onclick="openFacturasRec()" class="text-xs bg-teal-700 text-white px-3 py-2 rounded-xl font-semibold">📥 Registrar del día</button>
       <button onclick="openFacturasProv()" class="text-xs bg-indigo-600 text-white px-3 py-2 rounded-xl font-semibold">🧾 Por proveedor</button>
+      <button onclick="openHistorialDeuda('facturas_rec')" class="text-xs bg-slate-100 text-slate-800 px-3 py-2 rounded-xl font-semibold">Historial de deuda</button>
     </div>
     <div id="frvResumen" class="mb-2"></div>
     <input id="frvBuscar" oninput="renderFacturasRecView()" placeholder="🔎 Proveedor, RIF o N° de factura" class="w-full mb-2 px-3 py-2 rounded-xl border border-slate-200 text-sm">
@@ -1534,6 +1538,8 @@
    CAPA DE DATOS (local o Supabase compartido)
    ========================================================= */
 const TABLES = ["usuarios","config","empleados","bonos","evaluaciones","evalsup","asistencia","tareas","asignaciones","nomina","dias_libres","proveedores","productos","ordenes","recepciones","merma","piso_secciones","piso_incidencias","cajas","cierres_caja","cierres_dia","deudas","pagos_prov","facturas_rec","prestamos","inc_personal","quiebres","sesiones","notificaciones","conceptos_pago","salidas","eval_compras","candidatos","parametros_legales","conceptos_nomina","gastos","liquidaciones","historial_salarios","faltantes_desc","personas_gerencia","impulsaciones","cashea_banco","solicitudes_prov"];
+const USUARIOS_COLUMNAS="id,nombre,activo,es_gerencia,es_supervisor,es_asistente,es_rrhh,permisos,area,areas,empleado_id,idioma,creado";
+function columnasDe(tabla){ return tabla==="usuarios"?USUARIOS_COLUMNAS:"*"; }
 let AREAS=["Piso de venta","Cajas","Almacén","Charcutería","Panadería","Frutas y verduras","Carnicería","Limpieza","Administración","Seguridad"];
 let BANCOS=["Banesco","Mercantil","Banco Provincial","Banco de Venezuela","BNC","Bicentenario","Banco del Tesoro","100% Banco"];
 let tipoCambio=745; // Bs por 1 USD (editable en Tesorería, compartido vía tabla config)
@@ -1544,7 +1550,7 @@ let retardoTol=0;   // minutos de tolerancia antes de descontar por retardo
 let retardoBsMin=0; // Bs a descontar por cada minuto tarde pasada la tolerancia
 let verMonedaCfg="$"; // moneda de visualización compartida: "$" (base) o "Bs" (convierte con la tasa)
 let idiomaCfg="es"; // idioma de la interfaz: "es" español o "zh" chino tradicional (lo gestiona gerencia)
-const APP_VERSION="9.4"; // v9.4: conciliación de pagos y protección contra duplicados
+const APP_VERSION="9.5"; // Historial de deuda con el acceso por PIN.
 // Días mínimos de vida útil restante para ACEPTAR un producto en recepción (por categoría).
 // Basado en práctica común de retail (más vida restante en perecederos) e incluye tus ejemplos (pan 5, leche 15). Ajustables.
 const MIN_VENC={ "Panadería":5, "Lácteos":15, "Carnes":7, "Charcutería":7, "Frutas y verduras":5, "Bebidas":30, "Abarrotes":60, "Otros":15, "Limpieza":0 };
@@ -1562,7 +1568,7 @@ function lsSave(){ localStorage.setItem(LS_KEY, JSON.stringify(store)); }
 // Trae TODAS las filas de una tabla en páginas de 1000 (Supabase limita a 1000 por consulta).
 // Sin esto, tablas grandes como productos (miles de filas) se cargaban incompletas y "desaparecían" datos.
 async function fetchAllRows(t, sinceISO){ const page=1000; let from=0, all=[];
-  while(true){ let q=sb.from(t).select("*"); if(sinceISO) q=q.gt("actualizado", sinceISO); q=q.order("id",{ascending:true}).range(from, from+page-1);
+  while(true){ let q=sb.from(t).select(columnasDe(t)); if(sinceISO) q=q.gt("actualizado", sinceISO); q=q.order("id",{ascending:true}).range(from, from+page-1);
     const { data, error }=await q; if(error) throw error; const rows=data||[]; all=all.concat(rows); if(rows.length<page) break; from+=page; }
   return all; }
 /* ---- Reinicio de deuda (v8.6): todo lo registrado ANTES del corte queda archivado (no se borra) ---- */
@@ -1612,7 +1618,7 @@ const db = {
       }catch(e){ USE_CLOUD=false; console.warn("Supabase no disponible, modo local:", e.message); }
     }
     // Carga TODAS las tablas EN PARALELO (mucho más rápido que una por una)
-    if (USE_CLOUD){ await Promise.all(TABLES.map(async t=>{ try{ store[t]=await fetchAllRows(t); }catch(e){ try{ const {data}=await sb.from(t).select("*"); store[t]=data||[]; }catch(_){ store[t]=[]; } } })); suscribirRealtime(); }
+    if (USE_CLOUD){ await Promise.all(TABLES.map(async t=>{ try{ store[t]=await fetchAllRows(t); }catch(e){ try{ const {data}=await sb.from(t).select(columnasDe(t)); store[t]=data||[]; }catch(_){ store[t]=[]; } } })); suscribirRealtime(); }
     else { const s=lsLoad(); TABLES.forEach(t=> store[t]=s[t]||[]); }
     _dlCache={emp:-1,prov:-1,prod:-1}; cargarConfigCompartida(); marcarSync();
   },
@@ -1627,7 +1633,7 @@ const db = {
       if(!inc){ await Promise.all(TABLES.map(async t=>{
           // No pisar datos ya cargados con un resultado vacío (protege ante fallos de lectura/RLS o cortes de red)
           try{ const fresh=await fetchAllRows(t); if(fresh.length || !(store[t]&&store[t].length)) store[t]=fresh; }
-          catch(e){ try{ const {data}=await sb.from(t).select("*"); if((data&&data.length) || !(store[t]&&store[t].length)) store[t]=data||store[t]||[]; }catch(_){ } } })); }
+          catch(e){ try{ const {data}=await sb.from(t).select(columnasDe(t)); if((data&&data.length) || !(store[t]&&store[t].length)) store[t]=data||store[t]||[]; }catch(_){ } } })); }
       _dlCache={emp:-1,prov:-1,prod:-1};
     }
     else { const s=lsLoad(); TABLES.forEach(t=> store[t]=s[t]||[]); }
@@ -1635,15 +1641,55 @@ const db = {
   },
   list(t){ const a=store[t]||[]; if(!FIN_ARCH_T.has(t) || !corteDeuda || _verArchivoFin) return a;
     const c=_finActCache[t]; if(c && c.src===a && c.len===a.length && c.ver===_dataVer && c.corte===corteDeuda) return c.out;
-    const out=a.filter(r=>String(r.creado||"")>=corteDeuda); _finActCache[t]={src:a,len:a.length,ver:_dataVer,corte:corteDeuda,out}; return out; },
-  async insert(t,row){ if(duplicadoExistente(t,row)) throw new Error(mensajeDuplicado(t)); _dataVer++; row.id=row.id||uid(); row.creado=row.creado||new Date().toISOString();
-    if(USE_CLOUD){ const {data,error}=await sb.from(t).insert(row).select(); if(error){ if(error.code==="23505") throw new Error(mensajeDuplicado(t)); throw error; } store[t].push((data&&data[0])||row); }
-    else { store[t].push(row); lsSave(); } return row; },
-  async update(t,id,patch){ const actual=(store[t]||[]).find(r=>r.id===id)||{id}; const candidato={...actual,...patch,id}; if(duplicadoExistente(t,candidato,id)) throw new Error(mensajeDuplicado(t)); _dataVer++; if(USE_CLOUD){ const {data,error}=await sb.from(t).update(patch).eq("id",id).select("id"); if(error){ if(error.code==="23505") throw new Error(mensajeDuplicado(t)); throw error; }
-      if(Array.isArray(data) && data.length===0) throw new Error("La base de datos no guardó el cambio (la tabla «"+t+"» no permite modificar ese registro)."); }
-    const i=store[t].findIndex(r=>r.id===id); if(i>=0) store[t][i]={...store[t][i],...patch}; _dataVer++; if(!USE_CLOUD) lsSave(); },
-  async remove(t,id){ _dataVer++; if(USE_CLOUD){ const {error}=await sb.from(t).delete().eq("id",id); if(error) throw error; }
-    store[t]=store[t].filter(r=>r.id!==id); if(!USE_CLOUD) lsSave(); }
+    const corte=Date.parse(corteDeuda); const out=Number.isNaN(corte)?a:a.filter(r=>Date.parse(r.creado)>=corte); _finActCache[t]={src:a,len:a.length,ver:_dataVer,corte:corteDeuda,out}; return out; },
+  async insert(t,row){
+    if(duplicadoExistente(t,row)) throw new Error(mensajeDuplicado(t));
+    row.id=row.id||uid(); row.creado=row.creado||new Date().toISOString();
+    let guardado=row;
+    if(USE_CLOUD && hpEscrituraPrivada(t,row.id)){
+      guardado=await hpEscribirRegistro(t,"insertar",row.id,row);
+    } else if(USE_CLOUD){
+      const {data,error}=await sb.from(t).insert(row).select();
+      if(error){ if(error.code==="23505") throw new Error(mensajeDuplicado(t)); throw error; }
+      guardado=data?.[0]||row;
+    }
+    if(!USE_CLOUD && t==="pagos_prov") hpAplicarPagoLocal(null,guardado);
+    if(!store[t].some(fila=>fila.id===guardado.id)) store[t].push(guardado);
+    _dataVer++;
+    if(USE_CLOUD && t==="pagos_prov") await hpRecargarFacturasDelPago(guardado);
+    if(!USE_CLOUD) lsSave();
+    return guardado;
+  },
+  async update(t,id,patch,esperado=null){
+    const actual=(store[t]||[]).find(r=>r.id===id)||{id}; const candidato={...actual,...patch,id};
+    if(duplicadoExistente(t,candidato,id)) throw new Error(mensajeDuplicado(t));
+    let guardado=candidato;
+    if(USE_CLOUD && hpEscrituraPrivada(t,id)){
+      guardado=await hpEscribirRegistro(t,"editar",id,patch,esperado);
+    } else if(USE_CLOUD){
+      const {data,error}=await sb.from(t).update(patch).eq("id",id).select("id");
+      if(error){ if(error.code==="23505") throw new Error(mensajeDuplicado(t)); throw error; }
+      if(!data?.length) throw new Error("La base de datos no guardó el cambio.");
+    }
+    if(!USE_CLOUD && t==="pagos_prov") hpAplicarPagoLocal(actual,guardado);
+    const i=store[t].findIndex(r=>r.id===id); if(i>=0) store[t][i]=guardado;
+    _dataVer++;
+    if(USE_CLOUD && t==="pagos_prov" && Object.hasOwn(patch,"facturas")) await hpRecargarFacturasDelPago(actual,guardado);
+    if(!USE_CLOUD) lsSave();
+  },
+  async remove(t,id){
+    let anterior=null;
+    if(USE_CLOUD && hpEscrituraPrivada(t,id)){
+      anterior=await hpEscribirRegistro(t,"borrar",id,{});
+    } else if(USE_CLOUD){
+      const {error}=await sb.from(t).delete().eq("id",id);
+      if(error) throw error;
+    }
+    if(!USE_CLOUD && t==="pagos_prov") hpAplicarPagoLocal(store[t].find(fila=>fila.id===id),null);
+    store[t]=store[t].filter(r=>r.id!==id); _dataVer++;
+    if(USE_CLOUD && t==="pagos_prov") await hpRecargarFacturasDelPago(anterior);
+    if(!USE_CLOUD) lsSave();
+  }
 };
 
 /* Sincronización en vivo (Realtime) entre dispositivos/usuarios cuando hay Supabase */
@@ -1659,6 +1705,7 @@ function aplicarCambioRealtime(t, payload){
     } }
   else if(payload.eventType==="UPDATE"){ if(nuevo){ const i=arr.findIndex(r=>r.id===nuevo.id); if(i>=0) arr[i]=nuevo; else arr.push(nuevo); } }
   else if(payload.eventType==="DELETE"){ if(viejo) store[t]=arr.filter(r=>r.id!==viejo.id); }
+  if(t==="config") cargarConfigCompartida();
   // si el usuario cambió sus propios permisos en otro dispositivo, refrescar acceso
   if(t==="usuarios" && currentUser && nuevo && nuevo.id===currentUser.id){ refrescarUsuarioActual(nuevo); }
   ultimaSyncTs=Date.now(); pintarUltSync();
@@ -1710,7 +1757,7 @@ function guardarAjustes(){
 function cargarConfigCompartida(){ const rows=store.config||[];
   { const dc=rows.find(r=>r.id==="deuda_corte"); corteDeuda=(dc&&dc.valor)?String(dc.valor).replace(/^"|"$/g,""):""; _dataVer++; }
   { const rb=rows.find(r=>r.id==="rubros_fac"); let v=rb&&rb.valor; if(typeof v==="string"){ try{ v=JSON.parse(v); }catch(e){ v=[]; } } RUBROS_FAC=Array.isArray(v)?v.filter(x=>x&&x.id&&x.nombre):[]; }
-  const tc=rows.find(r=>r.id==="tipo_cambio"); if(tc && Number(tc.valor)>0) tipoCambio=Number(tc.valor);
+  const tc=rows.find(r=>r.id==="tipo_cambio"); tipoCambio=Number(tc?.valor)>0?Number(tc.valor):745;
   const ar=rows.find(r=>r.id==="areas"); let av=ar&&ar.valor; if(typeof av==="string"){ try{av=JSON.parse(av);}catch(e){} } if(Array.isArray(av)&&av.length) AREAS=av;
   const bk=rows.find(r=>r.id==="bancos"); let bv=bk&&bk.valor; if(typeof bv==="string"){ try{bv=JSON.parse(bv);}catch(e){} } if(Array.isArray(bv)) BANCOS=bv;
   const vc=rows.find(r=>r.id==="ver_costo"); if(vc!==undefined && vc){ const v=vc.valor; verCostoCfg = (v===true||v==="true"||v===1||v==="1"); }
@@ -1770,7 +1817,7 @@ function openUsuario(id){ const u=id?db.list("usuarios").find(x=>x.id===id):{per
   const set=new Set(u.permisos||[]);
   openModal(`<h3 class="font-bold text-lg mb-3">${id?"Editar":"Nuevo"} usuario</h3><div class="space-y-3">
     ${field("nombre","Nombre del usuario",u.nombre)}
-    <div><label class="text-xs text-slate-500">Clave (6 dígitos)</label><input id="f_clave" inputmode="numeric" maxlength="6" value="${esc(u.clave||"")}" class="w-full px-3 py-2 rounded-xl border border-slate-200 tracking-widest"></div>
+    <div><label class="text-xs text-slate-500">Clave (6 dígitos)</label><input id="f_clave" type="password" autocomplete="new-password" inputmode="numeric" maxlength="6" value="" placeholder="${id?"Dejar vacío para conservar el PIN":""}" class="w-full px-3 py-2 rounded-xl border border-slate-200 tracking-widest"></div>
     <div><label class="text-xs text-slate-500">Áreas que supervisa (días libres / incidencias) — puedes marcar varias</label>
       <div class="grid grid-cols-2 gap-1.5 bg-slate-50 rounded-xl p-2 mt-1">${AREAS.map(a=>`<label class="flex items-center gap-2 text-sm"><input type="checkbox" class="uarea" value="${esc(a)}" ${usuarioAreas(u).some(x=>mismaAreaCI(x,a))?"checked":""}> ${esc(a)}</label>`).join("")}</div></div>
     <div><label class="text-xs text-slate-500">Idioma de la app para este usuario</label><select id="f_idioma" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"><option value="es" ${u.idioma!=="zh"?"selected":""}>Español</option><option value="zh" ${u.idioma==="zh"?"selected":""}>繁體中文 (chino tradicional)</option></select></div>
@@ -1807,13 +1854,13 @@ async function saveUsuario(id){
   const empleado_id=(document.getElementById("f_empleado_id")?.value||"")||null;
   const idioma=(document.getElementById("f_idioma")?.value==="zh")?"zh":"es";
   if(!nombre){ toast("Falta el nombre"); return; }
-  if(!/^\d{6}$/.test(clave)){ toast("La clave debe ser de 6 dígitos"); return; }
+  if((!id || clave) && !/^\d{6}$/.test(clave)){ toast("La clave debe ser de 6 dígitos"); return; }
   const permisos=es_g?[]:OPCIONES.filter(([o])=>document.getElementById("perm_"+o)?.checked).map(([o])=>o);
   // no dejar el sistema sin ninguna gerencia
   if(id){ const otros=db.list("usuarios").filter(u=>u.id!==id && u.es_gerencia); if(!es_g && otros.length===0){ toast("Debe quedar al menos un usuario de gerencia"); return; } }
-  const row={nombre,clave,area,areas,empleado_id,idioma,es_gerencia:es_g,es_supervisor:es_sup,es_asistente:es_asis,es_rrhh,permisos,activo};
+  const row={nombre,area,areas,empleado_id,idioma,es_gerencia:es_g,es_supervisor:es_sup,es_asistente:es_asis,es_rrhh,permisos,activo}; if(clave) row.clave=clave;
   const btn=document.querySelector('#modalContent button[onclick^="saveUsuario"]'); if(btn){ btn.disabled=true; btn.textContent="Guardando…"; }
-  try{ if(id){ await db.update("usuarios",id,row); if(currentUser&&currentUser.id===id){ refrescarUsuarioActual({...currentUser,...row}); } } else await db.insert("usuarios",row);
+  try{ if(id){ await db.update("usuarios",id,row); if(currentUser&&currentUser.id===id){ refrescarUsuarioActual(store.usuarios.find(item=>item.id===id)); } } else await db.insert("usuarios",row);
     closeModal(); render(); toast(id&&currentUser&&currentUser.id!==id?"✔ Permisos guardados. Se aplican en su dispositivo en segundos.":"✔ Usuario guardado"); }
   catch(e){ if(btn){ btn.disabled=false; btn.textContent="Guardar"; } alert("No se pudo guardar el usuario:\n"+(e.message||e)); }
 }
@@ -1891,7 +1938,7 @@ function puedeEditarInv(){ return !!(currentUser && (currentUser.es_gerencia || 
 /* Proveedores: crear, modificar y eliminar solo gerencia o los perfiles con el permiso "proveedores_editar" */
 function puedeEditarProv(){ return !!(currentUser && (currentUser.es_gerencia || (currentUser.permisos||[]).includes("proveedores_editar"))); }
 /* Pagos y abonos de facturas / notas de entrega: editar, corregir o eliminar solo gerencia o perfiles con "pagos_editar" (registrar nuevos sigue siendo de quien tenga Finanzas) */
-function puedeEditarPagos(){ return !!(currentUser && (currentUser.es_gerencia || (currentUser.permisos||[]).includes("pagos_editar"))); }
+function puedeEditarPagos(){ return puede("deudas") && (esGerencia() || (currentUser.permisos||[]).includes("pagos_editar")); }
 function puedeRegistrarSalida(){ return !!(currentUser && (currentUser.es_gerencia || (currentUser.permisos||[]).includes("inventario_editar") || (currentUser.permisos||[]).includes("compras"))); }
 /* Editar un empleado concreto: gerencia siempre; o quien tenga permiso "empleados_editar"
    y sea de la MISMA área del empleado (si el usuario tiene áreas asignadas). */
@@ -2045,7 +2092,7 @@ const OPCIONES=[
   ["empleados","Personal"],["empleados_editar","Modificar personal (editar datos de empleados)"],["nomina","Nómina"],["nominave","Nómina y beneficios (Venezuela)"],["bonos","Salarios y bonos"],["eval","Evaluación de personal"],["evalsup","Evaluación de supervisores"],["asistencia","Asistencia"],["candidatos","Candidatos / Bolsa de empleo"],
   ["piso","Piso de venta"],["tareas","Tareas"],["asignaciones","Asignaciones"],["diaslibres","Días libres"],["incpersonal","Incidencias de personal (asistencia)"],["impulsaciones","Impulsaciones de proveedores (ver solicitudes)"],["impulsaciones_aprobar","Aprobar o rechazar impulsaciones (supervisor encargado)"],
   ["proveedores","Proveedores"],["proveedores_editar","Modificar proveedores (crear, editar y eliminar)"],["inventario","Inventario"],["inventario_editar","Modificar inventario (crear/editar/eliminar productos y stock)"],["precios_ver","💲 Ver precio costo y precio de venta de los productos"],["precios_editar","💲 Modificar precio costo y precio de venta (incluye verlos)"],["ordenes","Órdenes de compra"],["recepcion","Recepción"],["merma","Merma"],["quiebre","Quiebre de inventario"],["rotacion","Rotación y clasificación ABC"],["compras","Compras (evaluación e indicadores del encargado)"],
-  ["caja","Caja (cierres y arqueos)"],["caja_editar","Modificar cajas con día cerrado (autorizado por gerencia)"],["tesoreria","Tesorería (totales y tasa)"],["conciliacion","Conciliación Cashea (ver y cargar el diario de banco Cashea)"],["deudas","Finanzas (deudas, pagos y facturas recibidas)"],["pagos_editar","Modificar pagos y abonos de facturas / notas de entrega (editar, corregir y eliminar)"],["rubros","Crear y editar rubros de facturas"],["solicitudes","Solicitudes a proveedores (crear y descargar PDF, métrica de compra)"],["conexiones","Conexiones (quién se conecta)"]
+  ["caja","Caja (cierres y arqueos)"],["caja_editar","Modificar cajas con día cerrado (autorizado por gerencia)"],["tesoreria","Tesorería (totales y tasa)"],["conciliacion","Conciliación Cashea (ver y cargar el diario de banco Cashea)"],["deudas","Finanzas (deudas, pagos y facturas recibidas)"],["pagos_editar","Corregir deuda (editar o eliminar facturas, pagos, abonos y deudas manuales)"],["rubros","Crear y editar rubros de facturas"],["solicitudes","Solicitudes a proveedores (crear y descargar PDF, métrica de compra)"],["conexiones","Conexiones (quién se conecta)"]
 ];
 const SUP_PERM=["resumen","empleados","eval","asistencia","piso","tareas","asignaciones","diaslibres","incpersonal","proveedores","inventario","ordenes","recepcion","merma","quiebre"];
 const OP_PERM=["tareas","asignaciones","asistencia","piso","quiebre"];
@@ -2065,17 +2112,26 @@ function renderLoginRoles(){
     <button type="submit" class="mt-4">Entrar</button>`;
   setTimeout(()=>document.getElementById("userInput")?.focus(),50);
 }
-function loginManual(){ const nom=(document.getElementById("userInput").value||"").trim().toLowerCase(); const v=(document.getElementById("pinInput").value||"").trim();
-  if(!nom){ toast("Escribe el nombre de usuario"); return; }
-  const u=db.list("usuarios").find(x=>x.activo!==false && (x.nombre||"").trim().toLowerCase()===nom);
-  if(!u){ toast("Usuario no encontrado"); return; }
-  if(!u.clave || v!==u.clave){ toast("Clave incorrecta"); return; }
-  setUser(u); }
+async function loginManual(){
+  const usuario=document.getElementById("userInput").value.trim();
+  const campo=document.getElementById("pinInput"); const pin=campo.value.trim();
+  const boton=document.querySelector("#loginRoles button[type=submit]");
+  if(!usuario){ toast("Escribe el nombre de usuario"); return; }
+  if(!/^\d{6}$/.test(pin)){ toast("Escribe tu PIN de 6 dígitos"); return; }
+  if(boton.disabled) return;
+  boton.disabled=true;
+  try{
+    const perfil=USE_CLOUD?await hpIniciarSesionPin(usuario,pin):db.list("usuarios").find(u=>u.activo!==false && (u.nombre||"").trim().toLowerCase()===usuario.toLowerCase() && u.clave===pin);
+    if(!perfil){ toast("Usuario o PIN incorrectos. Si agotaste los intentos, espera unos minutos."); return; }
+    setUser(perfil);
+  }catch(e){ toast(["PGRST202","42883"].includes(e.code)?"El acceso por PIN está pendiente de activación en Supabase.":("Error: "+e.message)); }
+  finally{ campo.value=""; boton.disabled=false; }
+}
 function setUser(u){ currentUser=u; localStorage.setItem("supergestion_user",u.id);
   document.getElementById("login").style.display="none";
   aplicarPermisos(); iniciarSesion(); pedirPermisoNotif(); show("inicio"); setTimeout(()=>{ try{ mostrarInstallBar(); }catch(_){} },2500); }
 function mostrarLogin(){ renderLoginRoles(); pintarMarca(); document.getElementById("login").style.display="flex"; }
-async function logout(){ if(confirm("¿Cerrar sesión?")){ await desregistrarPush(); await finalizarSesion(); currentUser=null; localStorage.removeItem("supergestion_user"); mostrarLogin(); } }
+async function logout(){ if(confirm("¿Cerrar sesión?")){ await desregistrarPush(); await finalizarSesion(); try{ await hpCerrarSesionPin(); }catch(e){ console.warn(e.message); } currentUser=null; localStorage.removeItem("supergestion_user"); mostrarLogin(); } }
 /* ---------- REGISTRO DE CONEXIONES (sesiones) ---------- */
 let currentSesionId=null, sesionHeartbeat=null;
 async function iniciarSesion(){ if(!currentUser) return;
@@ -2179,7 +2235,7 @@ function refrescarUsuarioActual(fresh){ if(!currentUser||!fresh||fresh.id!==curr
   toast("🔑 Tus permisos se actualizaron"); return true; }
 let _permPollT=null, _permPollBusy=false;
 async function revisarMisPermisos(){ if(!USE_CLOUD||!currentUser||!sb||_permPollBusy||document.hidden) return; _permPollBusy=true;
-  try{ const {data,error}=await sb.from("usuarios").select("*").eq("id",currentUser.id).limit(1); if(!error&&data&&data[0]) refrescarUsuarioActual(data[0]); }catch(_){} finally{ _permPollBusy=false; } }
+  try{ const {data,error}=await sb.from("usuarios").select(USUARIOS_COLUMNAS).eq("id",currentUser.id).limit(1); if(!error&&data&&data[0]) refrescarUsuarioActual(data[0]); }catch(_){} finally{ _permPollBusy=false; } }
 function iniciarVigiaPermisos(){ if(_permPollT) return; _permPollT=setInterval(revisarMisPermisos,20000);
   document.addEventListener("visibilitychange",()=>{ if(!document.hidden) revisarMisPermisos(); }); window.addEventListener("focus",revisarMisPermisos); }
 function aplicarPermisos(){ try{ iniciarVigiaPermisos(); }catch(_){}
@@ -5327,7 +5383,8 @@ function renderCaja(){ const el=document.getElementById("cajaFecha"); if(el&&!el
 
 /* ===================== TESORERÍA ===================== */
 let tesPeriodo="dia";
-function guardarTasa(){ if(!esGerencia()){ toast("Solo gerencia"); return; } const v=Number(document.getElementById("cfgTasa").value)||0; if(v<=0){ toast("Tasa inválida"); return; } setConfig("tipo_cambio",v).then(()=>{ render(); toast("Tasa actualizada"); }); }
+async function guardarTasa(){ if(!esGerencia()){ toast("Solo gerencia"); return; } const v=Number(document.getElementById("cfgTasa").value); if(!Number.isFinite(v)||v<=0){ toast("Tasa inválida"); return; }
+  try{ await hpConfigGuardar("tipo_cambio",v); render(); toast("Tasa actualizada"); }catch(e){ toast("Error: "+e.message); } }
 function renderTesoreria(){ const el=document.getElementById("tesFecha"); if(el&&!el.value) el.value=hoy(); const fecha=el?el.value:hoy();
   const cfg=document.getElementById("cfgTasa"); if(cfg && document.activeElement!==cfg) cfg.value=tipoCambio;
   const bd=document.getElementById("btnTesDia"), bm=document.getElementById("btnTesMes");
@@ -5465,7 +5522,8 @@ async function marcarDescontado(nombre,mes,q,neto,netoUsd){ if(!puede("tesoreria
 async function quitarDescontado(id){ if(!esGerencia()){ toast("Solo gerencia puede quitar la marca"); return; } if(!confirm("¿Quitar la marca de descontado?")) return; try{ await db.remove("faltantes_desc",id); renderFaltanteCajero(); toast("Marca quitada"); }catch(e){ toast("Error: "+e.message); } }
 
 /* ===================== FINANZAS (DEUDAS) ===================== */
-function openDeuda(id){ const d=id?db.list("deudas").find(x=>x.id===id):{};
+function openDeuda(id){ if(!puede("deudas") || (id && !puedeEditarPagos())){ toast("Sin permiso para modificar la deuda"); return; }
+  const d=id?hpRegistroDeuda("deudas",id):{}; if(!d) return;
   openModal(`<h3 class="font-bold text-lg mb-3">${id?"Editar":"Nueva"} deuda</h3><div class="space-y-3">
     <div><label class="text-xs text-slate-500">Proveedor</label><input id="f_proveedor" list="dlProveedores" value="${esc(d.proveedor||"")}" placeholder="Selecciona o escribe" class="w-full px-3 py-2 rounded-xl border border-slate-200"></div>
     <div class="grid grid-cols-2 gap-3">${field("rif","RIF / ID fiscal",d.rif)}${selectField("tipo","Tipo",["Deuda","Nota de crédito"],d.tipo||"Deuda")}</div>
@@ -5475,10 +5533,11 @@ function openDeuda(id){ const d=id?db.list("deudas").find(x=>x.id===id):{};
     <div class="flex gap-2 mt-5"><button onclick="saveDeuda('${id||""}')" class="flex-1 bg-teal-700 text-white font-semibold py-2.5 rounded-xl">Guardar</button>
     ${id?`<button onclick="delDeuda('${id}')" class="px-4 bg-red-100 text-red-700 font-semibold py-2.5 rounded-xl">Eliminar</button>`:""}
     <button onclick="closeModal()" class="px-4 bg-slate-200 font-semibold py-2.5 rounded-xl">Cancelar</button></div>`); }
-async function saveDeuda(id){ if(!puede("deudas")){ toast("Sin acceso"); return; } const r=readForm(["proveedor","rif","tipo","monto","abonado","fecha","status","notas"]); if(!r.proveedor){ toast("Falta el proveedor"); return; } r.monto=Number(r.monto)||0; r.abonado=Number(r.abonado)||0;
+async function saveDeuda(id){ if(!puede("deudas") || (id && !puedeEditarPagos())){ toast("Sin permiso para modificar la deuda"); return; } const r=readForm(["proveedor","rif","tipo","monto","abonado","fecha","status","notas"]); r.proveedor=r.proveedor.trim(); if(!r.proveedor){ toast("Falta el proveedor"); return; } r.monto=Number(r.monto)||0; r.abonado=Number(r.abonado)||0;
+  if(!Number.isFinite(r.monto)||!Number.isFinite(r.abonado)||r.monto<=0||r.abonado<0||r.abonado>r.monto){ toast("Revisa el monto y el abono de la deuda"); return; }
   try{ id?await db.update("deudas",id,r):await db.insert("deudas",r); closeModal(); render(); toast("Guardado"); }catch(e){ toast("Error: "+e.message); } }
-async function delDeuda(id){ if(!esGerencia()){ toast("Solo gerencia elimina"); return; } if(confirm("¿Eliminar?")){ await db.remove("deudas",id); closeModal(); render(); } }
-async function ciclarStatus(id,ev){ ev.stopPropagation(); if(!puede("deudas")){ return; } const d=db.list("deudas").find(x=>x.id===id); const next={ "Pendiente":"Pagado parcial","Pagado parcial":"Pagado total","Pagado total":"Pendiente" }[d.status||"Pendiente"]; await db.update("deudas",id,{status:next}); render(); }
+async function delDeuda(id){ if(!puedeEditarPagos()){ toast("Sin permiso para eliminar la deuda"); return; } if(!confirm("¿Eliminar este registro de deuda?")) return;
+  try{ await db.remove("deudas",id); closeModal(); render(); toast("Registro eliminado"); }catch(e){ toast("Error: "+e.message); } }
 /* ---- Deuda en $ (base): deudas + facturas recibidas − pagos a proveedores ---- */
 function esUSDmon(m){ m=String(m||"").toUpperCase(); return m.includes("US")||m.includes("$")||m.includes("DOL"); }
 /* Pendiente de una factura recibida (monto − abonado), en su propia moneda, nunca negativo */
@@ -5708,6 +5767,7 @@ const FIN_NAV=[
   ["pag","💵","Pago a proveedor","openPagoProv()"],
   ["rep","📈","Reporte de pagos","openReportePagos()"],
   ["deu","➕","Nueva deuda","openDeuda()"],
+  ["his","🕘","Historial de deuda","openHistorialDeuda()"],
   ["cxp","📋","Deudas por proveedor","document.getElementById('listaDeudas').scrollIntoView({behavior:'smooth',block:'center'})"],
   ["imp","📤","Importar Excel","openImportarFinanzas()"],
   ["res","💾","Respaldo (Excel)","exportarRespaldoFinanzas()"]];
@@ -5856,9 +5916,14 @@ function renderDeudas(){ const c=document.getElementById("listaDeudas"); if(!c) 
 
 /* ===================== PAGO A PROVEEDORES (con WhatsApp) ===================== */
 function fmt2(n){ return (Number(n)||0).toLocaleString("es-VE",{maximumFractionDigits:2}); }
-let pagoFacturas=[]; let _pagoProvCargado="", _pagoEditando=false;
+let pagoFacturas=[]; let _pagoProvCargado="", _pagoEditando=false, _guardandoPagoDeuda=false;
 function renderPagoFacturas(){ const c=document.getElementById("pf_list"); if(!c) return;
-  c.innerHTML = pagoFacturas.length? pagoFacturas.map((f,i)=>`<div class="flex items-center justify-between gap-2 bg-white rounded-lg px-2 py-1 text-sm border border-slate-100"><span class="truncate">N° ${esc(f.numero||"—")}${f.fecha?` · <span class="text-slate-400">${esc(f.fecha)}</span>`:""} · ${fmt2(f.monto)}${f.moneda&&f.moneda!=="Bs"?" "+esc(f.moneda):""}${f.fid?' <span class="text-[9px] text-emerald-600">•pend.</span>':""}</span><button type="button" onclick="pagoFacturas.splice(${i},1);renderPagoFacturas();calcPago();renderPfPend()" class="text-red-500 font-bold">✕</button></div>`).join("") : `<p class="text-xs text-slate-400">Sin facturas. Agrega número y monto, o elige un proveedor para cargar sus facturas pendientes.</p>`; }
+  c.innerHTML = pagoFacturas.length? pagoFacturas.map((f,i)=>`<div class="flex flex-wrap items-center justify-between gap-2 bg-white rounded-lg px-2 py-1 text-sm border border-slate-100">
+    <span class="min-w-0 break-words">N° ${esc(f.numero||"—")}${f.fecha?` · <span class="text-slate-500">${esc(f.fecha)}</span>`:""}${f.fid?' · <span class="text-xs text-emerald-700">Vinculada</span>':""}</span>
+    <div class="flex items-center gap-2"><input type="number" min="0" step="any" aria-label="Monto del documento ${esc(f.numero||i+1)}" value="${esc(f.monto??0)}"
+      oninput="pagoFacturas[${i}].monto=Number(this.value);calcPago()" class="w-28 rounded-lg border border-slate-200 px-2 py-1 text-right">
+      <button type="button" aria-label="Quitar documento ${esc(f.numero||i+1)}" onclick="pagoFacturas.splice(${i},1);renderPagoFacturas();calcPago();renderPfPend()" class="text-red-500 font-bold">✕</button></div></div>`).join("") : `<p class="text-xs text-slate-400">Sin facturas. Agrega número y monto, o elige un proveedor para cargar sus facturas pendientes.</p>`;
+}
 function addPagoFactura(){ const num=(document.getElementById("pf_num").value||"").trim(); const monto=Number(document.getElementById("pf_monto").value)||0; if(!num && !monto){ toast("Pon número y/o monto"); return; } pagoFacturas.push({numero:num, monto:monto, fecha:"", moneda:document.getElementById("f_moneda")?.value||"Bs"}); document.getElementById("pf_num").value=""; document.getElementById("pf_monto").value=""; renderPagoFacturas(); calcPago(); }
 function calcPago(){ const el=document.getElementById("pp_total"); if(!el) return; const moneda=document.getElementById("f_moneda")?.value||"Bs"; const tasa=Number(document.getElementById("f_tasa")?.value)||tipoCambio; const nc=Number(document.getElementById("f_nota_credito")?.value)||0;
   const totF=pagoFacturas.reduce((s,f)=>s+(Number(f.monto)||0),0); const tot=Math.max(0,totF-nc); let bs,usd; if(moneda==="USD"){ usd=tot; bs=tot*tasa; } else { bs=tot; usd=tasa>0?tot/tasa:0; }
@@ -5911,9 +5976,9 @@ function notasCreditoProv(nombre,rif){ const nq=String(nombre||"").trim().toLowe
 function ncPend(d){ return Math.max(0,(Number(d.monto)||0)-(Number(d.abonado)||0)); }
 function puedeCabezal(){ return esGerencia()||puedeEditarProv(); }
 function renderEcExtras(){ const box=document.getElementById("ecExtras"); if(!box||!_ecProv) return; const pv=_ecProv.id?provById(_ecProv.id):null; const puedeFin=puede("deudas");
-  const notas=notasCreditoProv(_ecProv.nombre,_ecProv.rif); const pend=notas.filter(d=>d.status!=="Pagado total" && ncPend(d)>0.005); const totNC=pend.reduce((s,d)=>s+ncPend(d),0); const aplicadas=notas.length-pend.length;
+  const puedeCorregir=puedeEditarPagos(); const notas=notasCreditoProv(_ecProv.nombre,_ecProv.rif); const pend=notas.filter(d=>d.status!=="Pagado total" && ncPend(d)>0.005); const totNC=pend.reduce((s,d)=>s+ncPend(d),0); const aplicadas=notas.length-pend.length;
   const ncHtml=`<div class="rounded-2xl border ${totNC>0.005?"border-amber-200 bg-amber-50":"border-slate-200 bg-slate-50"} p-3"><div class="flex items-center justify-between gap-2 mb-1"><p class="text-xs font-bold text-slate-700">🧾 Notas de crédito por cobrar</p><b class="${totNC>0.005?"text-amber-700":"text-slate-500"}">${money(totNC)}</b></div>
-    ${pend.length?`<div class="space-y-1 mb-2">${pend.map(d=>`<div class="flex items-center justify-between gap-2 text-xs bg-white rounded-lg px-2 py-1.5"><span class="min-w-0 truncate">${esc(d.fecha||"—")} · <b>${money(ncPend(d))}</b>${(Number(d.abonado)||0)>0?` <span class="text-slate-400">(de ${money(d.monto)})</span>`:""}${d.notas?" · "+esc(d.notas):""}</span>${puedeFin?`<span class="flex gap-1 shrink-0"><button onclick="ncAplicar('${d.id}')" class="text-[10px] font-bold px-2 py-1 rounded-md bg-emerald-600 text-white" title="Marcar como aplicada / cobrada">✓ Aplicada</button><button onclick="closeModal2();openDeuda('${d.id}')" class="text-[10px] font-bold px-2 py-1 rounded-md bg-slate-200 text-slate-700">✎</button></span>`:""}</div>`).join("")}</div>`:`<p class="text-[11px] text-slate-500 mb-2">No hay notas de crédito pendientes por cobrar${aplicadas?" · "+aplicadas+" ya aplicada(s)":""}.</p>`}
+    ${pend.length?`<div class="space-y-1 mb-2">${pend.map(d=>`<div class="flex items-center justify-between gap-2 text-xs bg-white rounded-lg px-2 py-1.5"><span class="min-w-0 truncate">${esc(d.fecha||"—")} · <b>${money(ncPend(d))}</b>${(Number(d.abonado)||0)>0?` <span class="text-slate-400">(de ${money(d.monto)})</span>`:""}${d.notas?" · "+esc(d.notas):""}</span>${puedeCorregir?`<span class="flex gap-1 shrink-0"><button onclick="ncAplicar('${d.id}')" class="text-[10px] font-bold px-2 py-1 rounded-md bg-emerald-600 text-white" title="Marcar como aplicada / cobrada">✓ Aplicada</button><button onclick="closeModal2();openDeuda('${d.id}')" class="text-[10px] font-bold px-2 py-1 rounded-md bg-slate-200 text-slate-700">✎</button></span>`:""}</div>`).join("")}</div>`:`<p class="text-[11px] text-slate-500 mb-2">No hay notas de crédito pendientes por cobrar${aplicadas?" · "+aplicadas+" ya aplicada(s)":""}.</p>`}
     ${puedeFin?`<div class="flex gap-1 items-end"><div class="flex-1"><label class="text-[10px] text-slate-500">Monto ($)</label><input id="nc_monto" type="number" step="any" class="w-full px-2 py-1.5 rounded-lg border border-slate-200 text-xs"></div><div><label class="text-[10px] text-slate-500">Fecha</label><input id="nc_fecha" type="date" value="${hoy()}" class="px-2 py-1.5 rounded-lg border border-slate-200 text-xs"></div><div class="flex-1"><label class="text-[10px] text-slate-500">Motivo / N°</label><input id="nc_notas" placeholder="Ej: devolución, NC 123" class="w-full px-2 py-1.5 rounded-lg border border-slate-200 text-xs"></div><button onclick="ncNueva()" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-amber-600 text-white">➕</button></div>`:""}</div>`;
   const tiene=!!(pv&&pv.cabezal); const costo=Number(pv&&pv.cabezal_costo)||0; const ed=puedeCabezal()&&!!pv;
   const cbHtml=`<div class="rounded-2xl border ${tiene?"border-teal-200 bg-teal-50":"border-slate-200 bg-slate-50"} p-3"><div class="flex items-center justify-between gap-2 mb-1"><p class="text-xs font-bold text-slate-700">🏬 Cabezal (cabecera de góndola)</p><span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${tiene?"bg-teal-600 text-white":"bg-slate-200 text-slate-600"}">${tiene?"Tiene cabezal":"Sin cabezal"}</span></div>
@@ -5923,7 +5988,7 @@ function renderEcExtras(){ const box=document.getElementById("ecExtras"); if(!bo
   box.innerHTML=ncHtml+cbHtml; }
 async function ncNueva(){ if(!puede("deudas")){ toast("Sin acceso"); return; } const m=Number(document.getElementById("nc_monto")?.value)||0; if(m<=0){ toast("Indica el monto de la nota de crédito"); return; }
   try{ await db.insert("deudas",{proveedor:_ecProv.nombre, rif:_ecProv.rif||"", tipo:"Nota de crédito", monto:m, abonado:0, fecha:document.getElementById("nc_fecha")?.value||hoy(), status:"Pendiente", notas:document.getElementById("nc_notas")?.value||""}); toast("Nota de crédito registrada"); renderEcExtras(); try{ render(); }catch(_){} }catch(e){ toast("Error: "+e.message); } }
-async function ncAplicar(id){ if(!puede("deudas")){ toast("Sin acceso"); return; } const d=db.list("deudas").find(x=>x.id===id); if(!d) return; if(!confirm("¿Marcar esta nota de crédito de "+money(ncPend(d))+" como aplicada/cobrada?")) return;
+async function ncAplicar(id){ if(!puedeEditarPagos()){ toast("Sin permiso para editar la deuda"); return; } const d=db.list("deudas").find(x=>x.id===id); if(!d) return; if(!confirm("¿Marcar esta nota de crédito de "+money(ncPend(d))+" como aplicada/cobrada?")) return;
   try{ await db.update("deudas",id,{abonado:Number(d.monto)||0,status:"Pagado total"}); toast("Nota de crédito aplicada"); renderEcExtras(); try{ render(); }catch(_){} }catch(e){ toast("Error: "+e.message); } }
 async function guardarCabezal(){ if(!puedeCabezal()){ toast("Sin permiso"); return; } const pv=_ecProv&&_ecProv.id?provById(_ecProv.id):null; if(!pv) return; const tiene=!!document.getElementById("cb_tiene")?.checked; const costo=Number(document.getElementById("cb_costo")?.value)||0; const notas=document.getElementById("cb_notas")?.value||"";
   try{ await db.update("proveedores",pv.id,{cabezal:tiene,cabezal_costo:costo,cabezal_notas:notas}); toast(tiene?"Cabezal guardado: "+money(costo)+"/mes":"Guardado: sin cabezal"); renderEcExtras(); }catch(e){ toast("Error: "+e.message+" (¿corriste el SQL update41?)"); } }
@@ -5998,7 +6063,8 @@ function exportarHistorialPagosExcel(){ const pv=_hpProv?provById(_hpProv):null;
   const rows=l.map(i=>[i.fecha||"", i.tipo, i.numero, i.monto, i.moneda, +(i.usd||0).toFixed(2), i.banco, i.totalFac!=null?i.totalFac:"", i.saldo!=null?i.saldo:"", i.notas]);
   const ws=hojaPro({titulo:"HISTORIAL DE PAGOS · "+String(pv.nombre).toUpperCase(), subtitulo:subtituloPro((pv.rif?"RIF "+pv.rif+" · ":"")+l.length+" movimiento(s)"+(_hpMes?" · "+_hpMes:"")), headers:["Fecha","Concepto","N° factura","Monto","Moneda","Equiv. $","Banco / forma","Total factura","Saldo factura","Notas"], rows, totales:["","TOTAL","","","",+l.reduce((s,i)=>s+(i.usd||0),0).toFixed(2),"","","",""], formatos:[null,null,null,"#,##0.00",null,"#,##0.00",null,"#,##0.00","#,##0.00",null]});
   libroPro([[ws,"Historial"]],`pagos_${String(pv.nombre).replace(/[^\w]+/g,"_").slice(0,30)}${_hpMes?"_"+_hpMes:""}.xlsx`); toast("Excel descargado"); }
-function openPagoProv(id){ if(!puede("deudas")){ toast("Sin acceso"); return; } const pg=id?db.list("pagos_prov").find(x=>x.id===id):{}; const soloVer=!!id && !puedeEditarPagos(); if(soloVer) setTimeout(()=>{ document.querySelectorAll("#modal input, #modal select, #modal textarea").forEach(el=>{ el.disabled=true; }); const pf=document.getElementById("pf_list"); if(pf) pf.querySelectorAll("button").forEach(b=>b.disabled=true); },40); pagoFacturas = (id&&Array.isArray(pg.facturas))?pg.facturas.map(f=>({...f})):[]; _pagoEditando=!!id; _pagoProvCargado=id?(pg.proveedor_id||(pg.proveedor||"").trim().toLowerCase()||"__ed__"):"";
+function openPagoProv(id){ if(!puede("deudas")){ toast("Sin acceso"); return; } const pg=id?hpRegistroDeuda("pagos_prov",id):{}; if(!pg) return;
+  const soloVer=!!id && !puedeEditarPagos(); pagoFacturas = (id&&Array.isArray(pg.facturas))?pg.facturas.filter(Boolean).map(f=>({...f})):[]; _pagoEditando=!!id; _pagoProvCargado=id?(pg.proveedor_id||(pg.proveedor||"").trim().toLowerCase()||"__ed__"):"";
   const prov = pg.proveedor_id?provById(pg.proveedor_id):null;
   openModal(`<h3 class="font-bold text-lg mb-3">${id?"Editar":"Nuevo"} pago a proveedor</h3><div class="space-y-3">
     <div><label class="text-xs text-slate-500">Proveedor</label><input id="f_pp_prov_txt" list="dlProveedores" value="${esc(prov?prov.nombre:(pg.proveedor||""))}" oninput="resolverPagoProv()" placeholder="🔎 Buscar proveedor…" class="w-full px-3 py-2 rounded-xl border border-slate-200"><input type="hidden" id="f_proveedor_id" value="${esc(pg.proveedor_id||"")}"></div>
@@ -6021,8 +6087,9 @@ function openPagoProv(id){ if(!puede("deudas")){ toast("Sin acceso"); return; } 
     <button onclick="closeModal()" class="px-4 bg-slate-200 font-semibold py-2.5 rounded-xl">Cancelar</button></div>`);
   ["f_nota_credito","f_tasa"].forEach(idf=>{ const el=document.getElementById(idf); if(el) el.addEventListener("input",calcPago); });
   ["f_moneda"].forEach(idf=>{ const el=document.getElementById(idf); if(el) el.addEventListener("change",()=>{ calcPago(); renderPfPend(); }); });
-  renderPagoFacturas(); calcPago(); renderPfPend(); }
-async function savePagoProv(id, enviar){ if(!puede("deudas")){ toast("Sin acceso"); return; } if(id && !puedeEditarPagos()){ toast("No tienes permiso para modificar pagos registrados"); return; }
+  renderPagoFacturas(); calcPago(); renderPfPend();
+  if(soloVer) document.querySelectorAll('#modalContent input, #modalContent select, #modalContent textarea, #pf_list button, #pf_pend button, #modalContent button[onclick="addPagoFactura()"]').forEach(el=>{ el.disabled=true; }); }
+async function savePagoProv(id, enviar){ if(!puede("deudas")){ toast("Sin acceso"); return; } if(id && !puedeEditarPagos()){ toast("No tienes permiso para modificar pagos registrados"); return; } if(_guardandoPagoDeuda) return;
   const provId=document.getElementById("f_proveedor_id").value; const provTxt=(document.getElementById("f_pp_prov_txt").value||"").trim(); if(!provTxt){ toast("Elige el proveedor"); return; } if(!pagoFacturas.length){ toast("Agrega al menos una factura"); return; }
   const prov=provId?provById(provId):null;
   const r=readForm(["rif","fecha_pago","referencia_pago","info_factura","nota_credito","moneda","banco","tasa","notas"]);
@@ -6031,13 +6098,14 @@ async function savePagoProv(id, enviar){ if(!puede("deudas")){ toast("Sin acceso
   r.proveedor_id=provId||""; r.proveedor=prov?prov.nombre:provTxt; if(!r.rif) r.rif=prov?(prov.rif||""):""; r.telefono=prov?(prov.telefono||""):"";
   r.facturas=pagoFacturas.map(f=>({numero:String(f.numero||""), monto:Number(f.monto)||0, fecha:f.fecha||"", fid:f.fid||""}));
   r.total_facturas=r.facturas.reduce((s,f)=>s+f.monto,0); r.total_pagado=Math.max(0,r.total_facturas-r.nota_credito);
-  try{ let newId=id; if(id){ await db.update("pagos_prov",id,r); } else { const row=await db.insert("pagos_prov",r); newId=row.id;
-      // marcar como abonadas las facturas pendientes vinculadas (solo al crear el pago)
-      for(const cf of r.facturas){ if(!cf.fid) continue; const fac=db.list("facturas_rec").find(x=>x.id===cf.fid); if(fac){ const cap=Number(fac.monto)||0; const nuevo=Math.min(cap,(Number(fac.abonado)||0)+(Number(cf.monto)||0)); await db.update("facturas_rec",cf.fid,{abonado:nuevo}); } }
-    } closeModal(); render(); toast("Pago guardado"); if(enviar==='wc') enviarPagoWeChat(newId); else if(enviar) enviarPagoWhatsApp(newId); }catch(e){ toast("Error: "+e.message); } }
-async function delPagoProv(id){ if(!puedeEditarPagos()){ toast("No tienes permiso para eliminar pagos"); return; } if(confirm("¿Eliminar este pago?")){ const pg=db.list("pagos_prov").find(x=>x.id===id);
-    if(pg && pagoLigadoFacturas(pg)){ for(const cf of pg.facturas){ if(!cf||!cf.fid) continue; const fac=db.list("facturas_rec").find(x=>x.id===cf.fid); if(fac){ const nuevo=Math.max(0,(Number(fac.abonado)||0)-(Number(cf.monto)||0)); await db.update("facturas_rec",cf.fid,{abonado:nuevo}); } } }
-    await db.remove("pagos_prov",id); closeModal(); render(); toast("Pago eliminado"); } }
+  if(r.facturas.some(f=>!Number.isFinite(f.monto)||f.monto<0||(f.fid&&f.monto===0))){ toast("Revisa los montos del pago"); return; }
+  _guardandoPagoDeuda=true;
+  try{ let newId=id; if(id){ await db.update("pagos_prov",id,r); } else { newId=(await db.insert("pagos_prov",r)).id; }
+    closeModal(); render(); toast("Pago guardado"); if(enviar==='wc') enviarPagoWeChat(newId); else if(enviar) enviarPagoWhatsApp(newId);
+  }catch(e){ toast("Error: "+e.message); }finally{ _guardandoPagoDeuda=false; } }
+async function delPagoProv(id){ if(!puedeEditarPagos()){ toast("No tienes permiso para eliminar pagos"); return; } if(_guardandoPagoDeuda || !confirm("¿Eliminar este pago y revertir sus abonos vinculados?")) return;
+  _guardandoPagoDeuda=true;
+  try{ await db.remove("pagos_prov",id); closeModal(); render(); toast("Pago eliminado"); }catch(e){ toast("Error: "+e.message); }finally{ _guardandoPagoDeuda=false; } }
 function mensajePago(pg){ const tasa=Number(pg.tasa)||tipoCambio; const tp=Number(pg.total_pagado)||0; let bs,usd; if(pg.moneda==="USD"){ usd=tp; bs=tp*tasa; } else { bs=tp; usd=tasa>0?tp/tasa:0; }
   const nums=(pg.facturas||[]).map(f=>f.numero).filter(Boolean).join(", ");
   let m=`*PAGO A PROVEEDOR — ${ajustes.nombre||"Hipposupermarket"}*\n`;
@@ -6054,8 +6122,8 @@ function mensajePago(pg){ const tasa=Number(pg.tasa)||tipoCambio; const tp=Numbe
   m+=`Tasa del día: ${tasa} Bs/$\n`;
   if(pg.notas) m+=`\nNotas: ${pg.notas}\n`;
   return m; }
-function enviarPagoWhatsApp(id){ const pg=db.list("pagos_prov").find(x=>x.id===id); if(!pg){ toast("No encontrado"); return; } const tel=String(pg.telefono||"").replace(/\D/g,""); const txt=encodeURIComponent(mensajePago(pg)); const url=tel?`https://wa.me/${tel}?text=${txt}`:`https://wa.me/?text=${txt}`; window.open(url,"_blank"); }
-function enviarPagoWeChat(id){ const pg=db.list("pagos_prov").find(x=>x.id===id); if(!pg){ toast("No encontrado"); return; } const msg=mensajePago(pg);
+function enviarPagoWhatsApp(id){ const pg=hpRegistroDeuda("pagos_prov",id); if(!pg){ toast("No encontrado"); return; } const tel=String(pg.telefono||"").replace(/\D/g,""); const txt=encodeURIComponent(mensajePago(pg)); const url=tel?`https://wa.me/${tel}?text=${txt}`:`https://wa.me/?text=${txt}`; window.open(url,"_blank"); }
+function enviarPagoWeChat(id){ const pg=hpRegistroDeuda("pagos_prov",id); if(!pg){ toast("No encontrado"); return; } const msg=mensajePago(pg);
   const ok=()=>{ toast("📋 Mensaje copiado — ábrelo en WeChat y pégalo en el chat del proveedor"); try{ window.open("weixin://","_blank"); }catch(_){} };
   if(navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(msg).then(ok).catch(()=>{ fallbackCopiar(msg); ok(); }); } else { fallbackCopiar(msg); ok(); } }
 let _pagosQ="", _pagosLim=40, _pagosTipo="";
@@ -6109,7 +6177,7 @@ function renderFacturasRecModal(){ const fecha=_frFecha; const todasList=db.list
       <input id="fr_notas" placeholder="Notas (opcional)" class="w-full px-2 py-2 rounded-lg border border-slate-200 text-sm">
       <button onclick="addFacturaRec()" class="w-full bg-teal-700 text-white font-semibold py-2 rounded-lg text-sm">+ Agregar documento</button></div>
     <div class="bg-slate-800 text-white rounded-xl px-3 py-2 mb-2 text-sm flex items-center justify-between"><span>${l.length} documento(s) ${_frTodas?"(todas las fechas)":"el "+fecha}</span><span class="font-bold">${fmt2(T.bs)} Bs${T.usd?" · $"+fmt2(T.usd):""}</span></div>
-    <div class="space-y-1 max-h-64 overflow-y-auto">${l.length?l.map(f=>`<div class="bg-white border border-slate-100 rounded-lg px-2 py-1.5 flex items-center justify-between gap-2 text-sm"><div class="min-w-0"><p class="font-medium truncate">${esc(f.proveedor||"—")} <span class="text-[10px] text-slate-400">${esc(f.tipo||"")}${_frTodas&&f.fecha?" · "+esc(f.fecha):""}</span></p><p class="text-[11px] text-slate-500 truncate">${f.rubro?"🏷 "+esc(rubroNombre(f.rubro))+" · ":""}${f.numero?"N° "+esc(f.numero)+" · ":""}${fmt2(f.monto)} ${esc(f.moneda||"Bs")}${f.notas?" · "+esc(f.notas):""}</p></div>${puedeEditarPagos()?`<span class="flex gap-1 shrink-0"><button onclick="openEditarFacturaRec('${f.id}')" class="text-teal-700 font-bold px-1" title="Editar / corregir">✎</button><button onclick="delFacturaRec('${f.id}')" class="text-red-500 font-bold px-1">✕</button></span>`:""}</div>`).join(""):`<p class="text-xs text-slate-400 text-center py-4">${_frTodas?"No hay facturas cargadas.":"Sin documentos en la fecha. Toca «🗂 Todas» para ver otras fechas."}</p>`}</div>
+    <div class="space-y-1 max-h-64 overflow-y-auto">${l.length?l.map(f=>`<div class="bg-white border border-slate-100 rounded-lg px-2 py-1.5 flex items-center justify-between gap-2 text-sm"><div class="min-w-0"><p class="font-medium truncate">${esc(f.proveedor||"—")} <span class="text-[10px] text-slate-400">${esc(f.tipo||"")}${_frTodas&&f.fecha?" · "+esc(f.fecha):""}</span></p><p class="text-[11px] text-slate-500 truncate">${f.rubro?"🏷 "+esc(rubroNombre(f.rubro))+" · ":""}${f.numero?"N° "+esc(f.numero)+" · ":""}${fmt2(f.monto)} ${esc(f.moneda||"Bs")}${f.notas?" · "+esc(f.notas):""}</p></div>${puedeEditarPagos()?`<span class="flex gap-1 shrink-0"><button onclick="openEditarFacturaRec('${f.id}')" class="text-teal-700 font-bold px-1" title="Editar / corregir">✎</button></span>`:""}${hpHistorialFacturaBoton(f.id)}</div>`).join(""):`<p class="text-xs text-slate-400 text-center py-4">${_frTodas?"No hay facturas cargadas.":"Sin documentos en la fecha. Toca «🗂 Todas» para ver otras fechas."}</p>`}</div>
     <button onclick="closeModal()" class="w-full mt-3 bg-slate-200 font-semibold py-2.5 rounded-xl">Cerrar</button>`); }
 function resolverFrProv(){ const t=document.getElementById("fr_prov_txt"), h=document.getElementById("fr_prov_id"); if(!t||!h) return; const nq=(t.value||"").trim().toLowerCase(); const p=nq?db.list("proveedores").find(x=>(x.nombre||"").trim().toLowerCase()===nq):null; h.value=p?p.id:""; const rif=document.getElementById("fr_rif"); if(p&&rif&&!rif.value) rif.value=p.rif||""; }
 async function addFacturaRec(){ if(!puede("deudas")){ toast("Sin acceso"); return; } const provTxt=(document.getElementById("fr_prov_txt").value||"").trim(); const provId=document.getElementById("fr_prov_id").value; const prov=provId?provById(provId):null;
@@ -6119,7 +6187,10 @@ async function addFacturaRec(){ if(!puede("deudas")){ toast("Sin acceso"); retur
   const rub=document.getElementById("fr_rubro")?.value||""; _frUltRubro=rub; if(rub) r.rubro=rub;
   try{ await db.insert("facturas_rec", r); renderFacturasRecModal(); render(); toast("Documento registrado"); }catch(e){ if(errorColumnaRubro(e)) return; toast("Error: "+e.message); } }
 /* Editar / corregir una factura o nota de entrega (monto, N°, tipo, moneda, abonado, notas) — solo con permiso "pagos_editar" o gerencia */
-function openEditarFacturaRec(id){ if(!puedeEditarPagos()){ toast("No tienes permiso para modificar facturas o abonos"); return; } const f=db.list("facturas_rec").find(x=>x.id===id); if(!f) return; const pagosLig=db.list("pagos_prov").filter(p=>Array.isArray(p.facturas)&&p.facturas.some(x=>x&&x.fid===id));
+let _facturaEnCorreccion=null;
+function openEditarFacturaRec(id){ if(!puedeEditarPagos()){ toast("No tienes permiso para modificar facturas o abonos"); return; }
+  const f=hpRegistroDeuda("facturas_rec",id); if(!f) return; _facturaEnCorreccion=f;
+  const pagosLig=(store.pagos_prov||[]).filter(p=>Array.isArray(p.facturas)&&p.facturas.some(x=>x&&x.fid===id));
   openModal2(`<h3 class="font-bold text-lg mb-1">✎ Editar ${esc(f.tipo||"documento")}</h3><p class="text-xs text-slate-500 mb-3">${esc(f.proveedor||"—")}${f.rif?" · "+esc(f.rif):""}. Corrige montos, número, tipo o el abono acumulado.</p>
     <div class="space-y-3"><div class="grid grid-cols-2 gap-3"><div><label class="text-xs text-slate-500">N° documento</label><input id="ef_numero" value="${esc(f.numero||"")}" class="w-full px-3 py-2 rounded-xl border border-slate-200"></div><div><label class="text-xs text-slate-500">Fecha</label><input id="ef_fecha" type="date" value="${esc(f.fecha||"")}" class="w-full px-3 py-2 rounded-xl border border-slate-200"></div></div>
     <div class="grid grid-cols-2 gap-3"><div><label class="text-xs text-slate-500">Tipo</label><select id="ef_tipo" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white">${["Factura fiscal","Nota de entrega","Factura","Nota de crédito","Otro"].map(t=>`<option ${t===(f.tipo||"Factura")?"selected":""}>${t}</option>`).join("")}${["Factura fiscal","Nota de entrega","Factura","Nota de crédito","Otro"].includes(f.tipo||"Factura")?"":`<option selected>${esc(f.tipo)}</option>`}</select></div><div><label class="text-xs text-slate-500">Moneda</label><select id="ef_moneda" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"><option ${esUSDmon(f.moneda)?"":"selected"}>Bs</option><option ${esUSDmon(f.moneda)?"selected":""}>USD</option></select></div></div>
@@ -6128,11 +6199,30 @@ function openEditarFacturaRec(id){ if(!puedeEditarPagos()){ toast("No tienes per
     <div><label class="text-xs text-slate-500">Notas</label><input id="ef_notas" value="${esc(f.notas||"")}" class="w-full px-3 py-2 rounded-xl border border-slate-200"></div>
     ${pagosLig.length?`<div class="bg-slate-50 rounded-xl p-2 text-[11px] text-slate-600"><b>Pagos vinculados (${pagosLig.length}):</b> ${pagosLig.map(p=>`<button onclick="closeModal2();closeModal();openPagoProv('${p.id}')" class="underline text-teal-700">${esc(p.fecha_pago||"")} · ${fmt2(p.facturas.filter(x=>x.fid===id).reduce((s,x)=>s+(Number(x.monto)||0),0))} ${esc(p.moneda||"")}</button>`).join(" · ")}. Si corriges un pago, el abonado se recalcula desde el pago.</div>`:""}
     <p class="text-[10px] text-amber-700 bg-amber-50 rounded-xl px-3 py-2">El «abonado acumulado» define el saldo pendiente (monto − abonado). Corrígelo solo si hay un error; los abonos normales se registran con «Abonar».</p></div>
-    <div class="flex gap-2 mt-4"><button onclick="saveEditarFacturaRec('${id}')" class="flex-1 bg-teal-700 text-white font-semibold py-2.5 rounded-xl">Guardar cambios</button><button onclick="delFacturaRecDesdeEdicion('${id}')" class="px-4 bg-red-100 text-red-700 font-semibold py-2.5 rounded-xl">Eliminar</button><button onclick="closeModal2()" class="px-4 bg-slate-200 font-semibold py-2.5 rounded-xl">Cancelar</button></div>`); }
-async function saveEditarFacturaRec(id){ if(!puedeEditarPagos()){ toast("Sin permiso"); return; } const v=(k)=>document.getElementById("ef_"+k)?.value; const monto=Number(v("monto"))||0; let ab=Number(v("abonado"))||0; if(ab<0) ab=0; if(ab>monto) ab=monto;
-  try{ await db.update("facturas_rec",id,{numero:String(v("numero")||"").trim(),fecha:v("fecha")||"",tipo:v("tipo")||"Factura",moneda:v("moneda")||"Bs",monto,abonado:ab,notas:v("notas")||"",rubro:v("rubro")||null}); closeModal2(); toast("Documento actualizado"); try{ renderFacturasRecModal(); }catch(_){} try{ renderFacturasProv(); }catch(_){} try{ if(typeof _ecProv!=="undefined"&&_ecProv&&document.getElementById("ecTabla")) renderEstadoCuenta(); }catch(_){} render(); }catch(e){ if(errorColumnaRubro(e)) return; toast("Error: "+e.message); } }
-async function delFacturaRecDesdeEdicion(id){ if(!puedeEditarPagos()){ toast("Sin permiso"); return; } if(!confirm("¿Eliminar este documento? Los pagos vinculados quedan registrados sin factura.")) return; try{ await db.remove("facturas_rec",id); closeModal2(); toast("Documento eliminado"); try{ renderFacturasRecModal(); }catch(_){} try{ renderFacturasProv(); }catch(_){} render(); }catch(e){ toast("Error: "+e.message); } }
-async function delFacturaRec(id){ if(!puedeEditarPagos()){ toast("No tienes permiso para eliminar facturas o notas de entrega"); return; } if(confirm("¿Eliminar este documento?")){ await db.remove("facturas_rec",id); renderFacturasRecModal(); render(); } }
+    <div class="flex gap-2 mt-4"><button onclick="saveEditarFacturaRec('${id}')" class="flex-1 bg-teal-700 text-white font-semibold py-2.5 rounded-xl">Guardar cambios</button><button onclick="delFacturaRec('${id}')" class="px-4 bg-red-100 text-red-700 font-semibold py-2.5 rounded-xl">Eliminar</button><button onclick="closeModal2()" class="px-4 bg-slate-200 font-semibold py-2.5 rounded-xl">Cancelar</button></div>`); }
+function hpRefrescarVistaDeFactura(){
+  if(!document.getElementById("modal").classList.contains("hidden")){
+    if(document.getElementById("fr_prov_txt")) renderFacturasRecModal();
+    else if(document.getElementById("hpFacturasProvBuscar")) renderFacturasProv();
+  }
+  render();
+}
+async function saveEditarFacturaRec(id){
+  if(!puedeEditarPagos() || String(_facturaEnCorreccion?.id)!==String(id)){ toast("Sin permiso"); return; }
+  const v=k=>document.getElementById("ef_"+k).value;
+  const monto=Number(v("monto")), abonado=Number(v("abonado"));
+  if(!Number.isFinite(monto)||!Number.isFinite(abonado)||monto<=0||abonado<0||abonado>monto){ toast("Revisa el monto y el abono de la factura"); return; }
+  try{
+    await db.update("facturas_rec",id,{numero:v("numero").trim(),fecha:v("fecha"),tipo:v("tipo"),moneda:v("moneda"),monto,abonado,notas:v("notas"),rubro:v("rubro")||null},
+      {monto:_facturaEnCorreccion.monto,abonado:_facturaEnCorreccion.abonado});
+    closeModal2(); hpRefrescarVistaDeFactura(); toast("Documento actualizado");
+  }catch(e){ if(!errorColumnaRubro(e)) toast("Error: "+e.message); }
+}
+async function delFacturaRec(id){
+  if(!puedeEditarPagos()){ toast("No tienes permiso para eliminar facturas o notas de entrega"); return; }
+  if(!confirm("¿Eliminar este documento? Los pagos vinculados conservarán su registro.")) return;
+  try{ await db.remove("facturas_rec",id); closeModal2(); hpRefrescarVistaDeFactura(); toast("Documento eliminado"); }catch(e){ toast("Error: "+e.message); }
+}
 
 /* ================= GASTOS (fijos y variables) ================= */
 let _gtFecha=null, _gtTodas=false;
@@ -6424,7 +6514,7 @@ function errorColumnaRubro(e){ const m=(e&&e.message)||""; if(!/rubro/i.test(m))
     <pre class="bg-slate-900 text-emerald-300 text-xs rounded-xl p-3 whitespace-pre-wrap select-all">${SQL_RUBRO}</pre>
     <div class="flex gap-2 mt-3"><button onclick="navigator.clipboard&&navigator.clipboard.writeText(SQL_RUBRO);toast('Copiado')" class="flex-1 bg-teal-700 text-white font-semibold py-2.5 rounded-xl">Copiar</button><button onclick="closeModal2()" class="px-4 bg-slate-200 font-semibold py-2.5 rounded-xl">Cerrar</button></div>`);
   return true; }
-async function asignarRubroFac(id,rub){ if(!puede("deudas")){ toast("Sin acceso"); return; }
+async function asignarRubroFac(id,rub){ if(!puedeEditarPagos()){ toast("Sin permiso para editar facturas"); return; }
   try{ await db.update("facturas_rec",id,{rubro:rub||null}); renderFacturasRecView(); render(); toast(rub?"Rubro asignado: "+rubroNombre(rub):"Rubro quitado"); }catch(e){ if(errorColumnaRubro(e)) return; toast("Error: "+e.message); } }
 async function guardarRubros(lista){ RUBROS_FAC=lista; await setConfig("rubros_fac", lista); }
 function openRubros(){ if(!puedeRubros()){ toast("Solo gerencia o perfiles autorizados crean rubros"); return; }
@@ -6468,9 +6558,9 @@ function htmlCorteDeuda(){ const g=esGerencia();
     <span class="flex gap-2"><button onclick="_verArchivoFin=!_verArchivoFin;_dataVer++;render();try{renderFacturasRecView()}catch(_){}" class="font-semibold underline">${_verArchivoFin?"Ocultar archivo":"Ver archivo"}</button>${g?`<button onclick="deshacerReinicioDeuda()" class="font-semibold underline">Deshacer reinicio</button>`:""}</span></div>`; }
 async function reiniciarDeuda(){ if(!esGerencia()){ toast("Solo gerencia puede reiniciar la deuda"); return; }
   if(!confirm("¿Poner la deuda a proveedores en 0?\n\nTodas las facturas recibidas, deudas y pagos a proveedores registrados hasta ahora quedarán ARCHIVADOS: no se borran, pero dejan de contar y de aparecer.\nDesde este momento cargas las deudas de nuevo, de forma manual.")) return;
-  const t=new Date().toISOString(); await setConfig("deuda_corte",t); corteDeuda=t; _verArchivoFin=false; _dataVer++; render(); toast("Deuda reiniciada a 0"); }
+  try{ await hpConfigGuardar("deuda_corte",new Date().toISOString()); _verArchivoFin=false; render(); toast("Deuda reiniciada a 0"); }catch(e){ toast("Error: "+e.message); } }
 async function deshacerReinicioDeuda(){ if(!esGerencia()) return; if(!confirm("¿Deshacer el reinicio? Vuelven a contar todas las facturas, deudas y pagos anteriores.")) return;
-  await setConfig("deuda_corte",""); corteDeuda=""; _verArchivoFin=false; _dataVer++; render(); toast("Reinicio deshecho"); }
+  try{ await hpConfigGuardar("deuda_corte",""); _verArchivoFin=false; render(); toast("Reinicio deshecho"); }catch(e){ toast("Error: "+e.message); } }
 
 /* --- Vista propia de Facturas recibidas (mosaico de Caja y Finanzas) --- */
 function renderFacturasRecView(){ if(!puede("deudas")) return; const c=document.getElementById("listaFacturasRec"); if(!c) return;
@@ -6499,8 +6589,8 @@ function renderFacturasRecView(){ if(!puede("deudas")) return; const c=document.
     return `<div class="bg-white rounded-2xl p-3 shadow-sm flex items-center justify-between gap-2">
       <div class="min-w-0"><p class="font-semibold truncate">${esc(f.proveedor||"—")} <span class="text-[10px] text-slate-400">${esc(f.tipo||"")}${f.fecha?" · "+esc(f.fecha):""}</span></p>
         <p class="text-[11px] text-slate-500 truncate">${f.numero?"N° "+esc(f.numero)+" · ":""}${fmt2(f.monto)} ${esc(f.moneda||"Bs")}${ab?` · abonado ${fmt2(ab)}`:""} · <b class="${pagada?'text-emerald-600':'text-red-600'}">${pagada?"PAGADA ✓":"pend "+fmt2(pend)+" "+esc(f.moneda||"Bs")}</b></p>
-        <select onchange="asignarRubroFac('${f.id}',this.value)" class="mt-1 max-w-full text-[11px] px-1.5 py-1 rounded-lg border ${f.rubro&&rubroById(f.rubro)?'border-indigo-200 bg-indigo-50 text-indigo-700':'border-slate-200 bg-white text-slate-400'}">${optionsRubros(f.rubro||"","🏷 Asignar rubro")}</select></div>
-      <div class="flex items-center gap-1 shrink-0">${pagada?"":`<button onclick="openAbonoFactura('${f.id}')" class="text-[11px] bg-emerald-600 text-white font-semibold px-2 py-1.5 rounded-lg">Abonar</button>`}<button onclick="delFacturaRec('${f.id}')" class="text-red-500 font-bold px-1">✕</button></div></div>`; }).join("")
+        <select onchange="asignarRubroFac('${f.id}',this.value)" ${puedeEditarPagos()?"":"disabled"} class="mt-1 max-w-full text-[11px] px-1.5 py-1 rounded-lg border ${f.rubro&&rubroById(f.rubro)?'border-indigo-200 bg-indigo-50 text-indigo-700':'border-slate-200 bg-white text-slate-400'}">${optionsRubros(f.rubro||"","🏷 Asignar rubro")}</select></div>
+      <div class="flex flex-wrap justify-end items-center gap-1">${hpHistorialFacturaBoton(f.id)}${pagada?"":`<button onclick="openAbonoFactura('${f.id}')" class="text-[11px] bg-emerald-600 text-white font-semibold px-2 py-1.5 rounded-lg">Abonar</button>`}${puedeEditarPagos()?`<button type="button" data-id="${esc(f.id)}" onclick="openEditarFacturaRec(this.dataset.id)" class="rounded-lg bg-teal-50 px-2 py-1.5 text-[11px] font-semibold text-teal-800">Editar</button>`:""}</div></div>`; }).join("")
     + (l.length>400?`<p class="text-[11px] text-amber-600 mt-1">Mostrando 400 de ${l.length}. Usa el buscador.</p>`:"");
 }
 
@@ -6519,14 +6609,14 @@ function renderFacturasProv(){ const q=_fpBuscar.trim().toLowerCase();
       return `<div class="flex items-center justify-between gap-2 px-2 py-1.5 border-b border-slate-100 text-sm">
         <div class="min-w-0"><p class="font-medium truncate">N° ${esc(f.numero||"—")} <span class="text-[10px] text-slate-400">${esc(f.tipo||"")}${f.fecha?" · "+esc(f.fecha):""}</span></p>
           <p class="text-[11px] text-slate-500 truncate">Monto ${fmt2(mon)} ${esc(f.moneda||"Bs")}${ab?` · abonado ${fmt2(ab)}`:""} · <b class="${pagada?'text-emerald-600':'text-red-600'}">${pagada?"PAGADA ✓":"pend "+fmt2(pend)+" "+esc(f.moneda||"Bs")}</b></p></div>
-        ${pagada?"":`<button onclick="openAbonoFactura('${f.id}')" class="text-[11px] bg-emerald-600 text-white font-semibold px-2 py-1.5 rounded-lg shrink-0">Abonar</button>`}${puedeEditarPagos()?`<button onclick="openEditarFacturaRec('${f.id}')" class="text-[11px] bg-slate-200 text-slate-700 font-semibold px-2 py-1.5 rounded-lg shrink-0" title="Editar / corregir abono">✎</button>`:""}</div>`; }).join("");
+        ${pagada?"":`<button onclick="openAbonoFactura('${f.id}')" class="text-[11px] bg-emerald-600 text-white font-semibold px-2 py-1.5 rounded-lg shrink-0">Abonar</button>`}${puedeEditarPagos()?`<button onclick="openEditarFacturaRec('${f.id}')" class="text-[11px] bg-slate-200 text-slate-700 font-semibold px-2 py-1.5 rounded-lg shrink-0" title="Editar / corregir abono">Editar</button>`:""}${hpHistorialFacturaBoton(f.id)}</div>`; }).join("");
     granUsd+=subUsd;
     return `<div class="bg-white rounded-xl shadow-sm mb-2 overflow-hidden">
       <div class="bg-slate-100 px-3 py-2 flex items-center justify-between"><div class="min-w-0"><p class="font-bold text-sm truncate">${esc(g.nombre)}</p>${g.rif?`<p class="text-[10px] text-slate-500">${esc(g.rif)}</p>`:""}</div>
         <div class="text-right shrink-0"><p class="text-[11px] text-slate-500">${items.length} factura(s)</p><p class="text-sm font-bold text-slate-700">${money(subUsd)}</p></div></div>
       ${rows}</div>`; }).join("");
   openModal(`<h3 class="font-bold text-lg mb-1">🧾 Facturas por proveedor</h3><p class="text-xs text-slate-500 mb-2">Facturas recibidas agrupadas por proveedor. Puedes abonar sobre una factura.</p>
-    <input value="${esc(_fpBuscar)}" oninput="_fpBuscar=this.value;renderFacturasProv()" placeholder="🔎 Proveedor, RIF o N° de factura" class="w-full mb-2 px-3 py-2 rounded-xl border border-slate-200 text-sm">
+    <input id="hpFacturasProvBuscar" value="${esc(_fpBuscar)}" oninput="_fpBuscar=this.value;renderFacturasProv()" placeholder="🔎 Proveedor, RIF o N° de factura" class="w-full mb-2 px-3 py-2 rounded-xl border border-slate-200 text-sm">
     <div class="bg-slate-800 text-white rounded-xl px-3 py-2 mb-2 text-sm flex items-center justify-between"><span>${arr.length} proveedor(es) · ${granCount} factura(s)</span><span class="font-bold">Pendiente ${money(granUsd)}</span></div>
     <div class="max-h-[60vh] overflow-y-auto">${body|| `<p class="text-sm text-slate-400 text-center py-6">${q?"Sin coincidencias.":"No hay facturas recibidas cargadas."}</p>`}</div>
     <button onclick="closeModal()" class="w-full mt-3 bg-slate-200 font-semibold py-2.5 rounded-xl">Cerrar</button>`);
@@ -6537,30 +6627,35 @@ function openAbonoFactura(id){ if(!puede("deudas")){ toast("Sin acceso"); return
     <p class="text-xs text-slate-500 mb-2">${esc(f.proveedor||"—")} · N° ${esc(f.numero||"—")}</p>
     <div class="bg-slate-50 rounded-xl p-2 text-xs text-slate-600 mb-3">Monto ${fmt2(mon)} ${esc(f.moneda||"Bs")} · Abonado ${fmt2(ab)} · <b>Pendiente ${fmt2(pend)} ${esc(f.moneda||"Bs")}</b></div>
     <div class="grid grid-cols-2 gap-3 mb-1">
-      <div><label class="text-xs text-slate-500">Monto del abono</label><input id="ab_monto" type="number" min="0" value="${pend?fmt2(pend):""}" class="w-full px-3 py-2 rounded-xl border border-slate-200"></div>
-      <div><label class="text-xs text-slate-500">Moneda</label><select id="ab_moneda" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"><option value="${esc(f.moneda||'Bs')}" selected>${esc(f.moneda||'Bs')}</option><option value="${(f.moneda==='USD')?'Bs':'USD'}">${(f.moneda==='USD')?'Bs':'USD'}</option></select></div></div>
+      <div><label class="text-xs text-slate-500">Monto del abono</label><input id="ab_monto" type="number" min="0" step="any" value="${pend?Number(pend.toFixed(8)):""}" class="w-full px-3 py-2 rounded-xl border border-slate-200"></div>
+      <div><label class="text-xs text-slate-500">Moneda</label><select id="ab_moneda" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"><option selected>${esUSDmon(f.moneda)?"USD":"Bs"}</option><option>${esUSDmon(f.moneda)?"Bs":"USD"}</option></select></div></div>
     <div class="mb-1"><label class="text-xs text-slate-500">Banco / forma de pago</label><select id="ab_banco" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"><option value="">— Sin indicar —</option><option>Efectivo</option>${(typeof BANCOS!=="undefined"?BANCOS:[]).map(b=>`<option>${esc(b)}</option>`).join("")}</select></div>
     <div class="mb-2"><label class="text-xs text-slate-500">Referencia de pago (obligatoria)</label><input id="ab_referencia" class="w-full px-3 py-2 rounded-xl border border-slate-200" placeholder="N° de transferencia / referencia"></div>
     <p class="text-[10px] text-slate-400 mb-3">Si abonas en otra moneda, se convierte con la tasa actual (${tipoCambio||"—"} Bs/$). El abono queda registrado también en «Pagos a proveedores».</p>
     <div class="flex gap-2"><button onclick="saveAbonoFactura('${id}')" class="flex-1 bg-emerald-600 text-white font-semibold py-2.5 rounded-xl">Registrar abono</button>
     ${pend>0?`<button onclick="abonoTotalFactura('${id}')" class="px-4 bg-teal-700 text-white font-semibold py-2.5 rounded-xl">Pagar todo</button>`:""}
     <button onclick="renderFacturasProv()" class="px-4 bg-slate-200 font-semibold py-2.5 rounded-xl">Cancelar</button></div>`); }
-function _abonoEnMonedaFactura(monto, monedaAbono, monedaFactura){ if(monedaAbono===monedaFactura) return monto;
+function _abonoEnMonedaFactura(monto, monedaAbono, monedaFactura){ monedaFactura=esUSDmon(monedaFactura)?"USD":"Bs"; if(monedaAbono===monedaFactura) return monto;
   if(monedaFactura==="USD") return tipoCambio>0? monto/tipoCambio : 0;   // abono en Bs → USD
   return monto*(tipoCambio||0); }                                          // abono en USD → Bs
-async function saveAbonoFactura(id){ if(!puede("deudas")){ toast("Sin acceso"); return; } const f=db.list("facturas_rec").find(x=>x.id===id); if(!f) return;
-  const monto=Number(document.getElementById("ab_monto").value)||0; const moneda=document.getElementById("ab_moneda").value||f.moneda||"Bs";
-  if(monto<=0){ toast("Indica el monto del abono"); return; }
-  const add=_abonoEnMonedaFactura(monto, moneda, f.moneda||"Bs");
-  const cap=Number(f.monto)||0; const nuevoAb=Math.min(cap, (Number(f.abonado)||0)+add); const aplicado=Math.max(0,nuevoAb-(Number(f.abonado)||0)); const banco=document.getElementById("ab_banco")?.value||""; const referencia=String(document.getElementById("ab_referencia")?.value||"").trim();
+async function saveAbonoFactura(id, total=false){ if(!puede("deudas")){ toast("Sin acceso"); return; } if(_guardandoPagoDeuda) return;
+  const f=db.list("facturas_rec").find(x=>x.id===id); if(!f) return;
+  const monto=Number(document.getElementById("ab_monto").value)||0; const moneda=document.getElementById("ab_moneda").value;
+  if(!total && (!Number.isFinite(monto)||monto<=0)){ toast("Indica el monto del abono"); return; }
+  const pendiente=frPend(f); const aplicado=total?pendiente:_abonoEnMonedaFactura(monto,moneda,f.moneda);
+  if(!(aplicado>0)){ toast("Revisa el saldo y la tasa de cambio"); return; }
+  if(aplicado>pendiente+0.00000001){ toast("El abono supera el saldo pendiente"); return; }
+  const banco=document.getElementById("ab_banco")?.value||""; const referencia=String(document.getElementById("ab_referencia")?.value||"").trim();
   if(!referencia){ toast("Indica el número de referencia del pago"); return; }
-  try{ if(aplicado>0.005) await registrarPagoDesdeAbono(f,aplicado,banco,referencia,nuevoAb>=cap-0.005?"Pago completo":"Abono"); await db.update("facturas_rec",id,{abonado:nuevoAb}); render(); toast(nuevoAb>=cap?"Factura pagada por completo":"Abono registrado"); renderFacturasProv(); }catch(e){ toast("Error: "+e.message); } }
+  _guardandoPagoDeuda=true;
+  try{ const completo=pendiente-aplicado<=0.00000001; await registrarPagoDesdeAbono(f,aplicado,banco,referencia,completo?"Pago completo":"Abono");
+    render(); toast(completo?"Factura pagada por completo":"Abono registrado"); renderFacturasProv();
+  }catch(e){ toast("Error: "+e.message); }finally{ _guardandoPagoDeuda=false; } }
 /* Un abono hecho desde Facturas recibidas también se registra como pago (vinculado a la factura) para que aparezca en «Pagos a proveedores» */
 async function registrarPagoDesdeAbono(f,montoFac,banco,referencia,tipo){ const prov=f.proveedor_id?provById(f.proveedor_id):(db.list("proveedores").find(p=>(p.nombre||"").trim().toLowerCase()===String(f.proveedor||"").trim().toLowerCase())||null); const mon=esUSDmon(f.moneda)?"USD":"Bs";
-  await db.insert("pagos_prov",{proveedor_id:prov?prov.id:(f.proveedor_id||""), proveedor:f.proveedor||(prov?prov.nombre:""), rif:f.rif||(prov?prov.rif:"")||"", telefono:prov?(prov.telefono||""):"", fecha_pago:hoy(), referencia_pago:String(referencia||"").trim(), moneda:mon, tasa:tipoCambio||0, banco:banco||"", nota_credito:0, info_factura:f.numero||"", facturas:[{numero:String(f.numero||""),monto:+montoFac.toFixed(2),fecha:f.fecha||"",fid:f.id}], total_facturas:+montoFac.toFixed(2), total_pagado:+montoFac.toFixed(2), notas:(tipo==="Abono"?"Abono":"Pago completo")+" registrado desde Facturas recibidas"}); }
-async function abonoTotalFactura(id){ if(!puede("deudas")){ toast("Sin acceso"); return; } const f=db.list("facturas_rec").find(x=>x.id===id); if(!f) return;
-  const cap=Number(f.monto)||0; const aplicado=Math.max(0,cap-(Number(f.abonado)||0)); const banco=document.getElementById("ab_banco")?.value||""; const referencia=String(document.getElementById("ab_referencia")?.value||"").trim(); if(!referencia){ toast("Indica el número de referencia del pago"); return; }
-  try{ if(aplicado>0.005) await registrarPagoDesdeAbono(f,aplicado,banco,referencia,"Pago completo"); await db.update("facturas_rec",id,{abonado:cap}); render(); toast("Factura pagada por completo"); renderFacturasProv(); }catch(e){ toast("Error: "+e.message); } }
+  montoFac=Number(montoFac.toFixed(8));
+  await db.insert("pagos_prov",{proveedor_id:prov?prov.id:(f.proveedor_id||""), proveedor:f.proveedor||(prov?prov.nombre:""), rif:f.rif||(prov?prov.rif:"")||"", telefono:prov?(prov.telefono||""):"", fecha_pago:hoy(), referencia_pago:String(referencia||"").trim(), moneda:mon, tasa:tipoCambio||0, banco:banco||"", nota_credito:0, info_factura:f.numero||"", facturas:[{numero:String(f.numero||""),monto:montoFac,fecha:f.fecha||"",fid:f.id}], total_facturas:montoFac, total_pagado:montoFac, notas:(tipo==="Abono"?"Abono":"Pago completo")+" registrado desde Facturas recibidas"}); }
+function abonoTotalFactura(id){ return saveAbonoFactura(id,true); }
 /* -------- Conciliación diaria: cuenta facturas vinculadas a movimientos y captura referencias faltantes -------- */
 let _cfFecha=null;
 function proveedorKeyCf(x){ const rif=dupAlfanum(x&&x.rif); if(rif) return "rif:"+rif; if(x&&x.proveedor_id) return "id:"+dupTexto(x.proveedor_id); return "nom:"+dupTexto(x&&(x.proveedor||x.nombre)||""); }
@@ -6583,6 +6678,7 @@ function renderConciliacionFacturas(){ if(!puede("conciliacionfacturas")) return
   resumen.innerHTML=tarjeta(D.pagos.length,"Pagos registrados",_cfFecha)+tarjeta(nFac,"Facturas con movimiento","Facturas únicas vinculadas a pagos del día")+tarjeta(completas,"Pagadas por completo","El saldo se completó en esta fecha")+tarjeta(sinRef,"Sin referencia",sinDetalle?sinDetalle+" pago(s) sin detalle de factura":"Referencia requerida por pago");
   const facturasHtml=D.grupos.length?D.grupos.map(g=>{ const badge=g.estado==="Pagada hoy"?"bg-emerald-100 text-emerald-800":g.estado==="Sin factura vinculada"?"bg-amber-100 text-amber-800":"bg-slate-100 text-slate-600"; return `<div class="bg-white rounded-xl p-3 shadow-sm flex items-start justify-between gap-2"><div class="min-w-0"><p class="text-sm font-semibold truncate">${esc(g.proveedor||"Proveedor sin nombre")} · N° ${esc(g.numero||"—")}</p><p class="text-[11px] text-slate-500">Pago(s) del día: ${fmt2(g.hoy)} ${esc(g.moneda)}${g.fac?" · Pagos registrados hasta la fecha: "+fmt2(g.pagadoHasta)+" / "+fmt2(g.fac.monto):""}</p></div><span class="text-[10px] px-2 py-1 rounded-full font-semibold shrink-0 ${badge}">${esc(g.estado)}</span></div>`; }).join(""):empty("No hay facturas vinculadas a pagos en esta fecha.");
   document.getElementById("cfNuevoPago").hidden=!puede("deudas");
+  document.getElementById("cfGuardarReferencias").hidden=!puedeEditarPagos();
   const bancoEl=document.getElementById("cfBanco");
   const bancoPrevio=bancoEl.value;
   const bancos=[...new Set(D.pagos.map(p=>String(p.banco||"").trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
@@ -6602,7 +6698,7 @@ function renderConciliacionFacturas(){ if(!puede("conciliacionfacturas")) return
       <td data-label="Proveedor"><div class="font-semibold">${esc(proveedor)}${p.rif?`<small class="block font-normal">${esc(p.rif)}</small>`:""}</div></td>
       <td data-label="Banco"><span>${esc(banco||"—")}</span></td>
       <td data-label="Pagado"><span class="desk-amount">${fmt2(p.total_pagado||0)} ${esc(p.moneda||"Bs")}</span></td>
-      <td data-label="Referencia"><input id="${cfRefId(p.id)}" value="${esc(referencia)}" aria-label="Referencia de ${esc(proveedor)}" placeholder="Sin referencia" class="desk-field ${referencia?"":"desk-ref-missing"}"></td>
+      <td data-label="Referencia"><input id="${cfRefId(p.id)}" value="${esc(referencia)}" aria-label="Referencia de ${esc(proveedor)}" placeholder="Sin referencia" ${puedeEditarPagos()?"":"readonly"} class="desk-field ${referencia?"":"desk-ref-missing"}"></td>
       <td data-label="Facturas"><div>${detalle}</div></td></tr>`;
   }).join("");
   body.innerHTML=`<div class="desk-payments"><div class="desk-panel">
@@ -6673,7 +6769,7 @@ function exportarConciliacionFacturas(){
     ],"conciliacion_pagos_"+fecha+".xlsx");
   }catch(e){ toast("Error al generar Excel: "+e.message); }
 }
-async function guardarReferenciasConciliacion(){ if(!puede("conciliacionfacturas")){ toast("Sin acceso"); return; } const D=datosConciliacionPagos(_cfFecha||hoy()); if(!D.pagos.length){ toast("No hay pagos que conciliar en esta fecha"); return; }
+async function guardarReferenciasConciliacion(){ if(!puede("conciliacionfacturas")||!puedeEditarPagos()){ toast("Sin permiso para editar referencias de pago"); return; } const D=datosConciliacionPagos(_cfFecha||hoy()); if(!D.pagos.length){ toast("No hay pagos que conciliar en esta fecha"); return; }
   const cambios=D.pagos.map(p=>({p,ref:String(document.getElementById(cfRefId(p.id))?.value||"").trim()})); const falta=cambios.find(x=>!x.ref); if(falta){ toast("Añade la referencia a cada pago del día");
     for(const id of ["cfBanco","cfEstado","cfBuscar"]) document.getElementById(id).value="";
     filtrarMesaPagos();
@@ -6784,14 +6880,20 @@ function exportarRespaldoFinanzas(){ if(!puede("deudas")){ toast("Sin acceso"); 
   const deObjs=(arr,vacio,titulo)=>{ const src=arr.length?arr:[vacio]; const headers=Object.keys(src[0]); return hojaPro({titulo, subtitulo:subtituloPro(arr.length+" registro(s) · re-importable desde «Importar Excel»"), headers, rows:src.map(o=>headers.map(h=>o[h]))}); };
   libroPro([[deObjs(fac,{Fecha:"",Proveedor:"",Total:0},"FACTURAS RECIBIDAS"),"Facturas recibidas"],[deObjs(deu,{Proveedor:"",Monto:0},"DEUDAS"),"Deudas"],[deObjs(pag,{Proveedor:"","Total pagado":0},"PAGOS A PROVEEDORES"),"Pagos"],[deObjs(gas,{Fecha:"",Tipo:"",Monto:0},"GASTOS"),"Gastos"]], "respaldo_finanzas_"+hoy()+".xlsx");
   toast("Respaldo de finanzas descargado ("+fac.length+" facturas, "+deu.length+" deudas, "+pag.length+" pagos, "+gas.length+" gastos)"); }
-async function importarJSON(ev){ const file=ev.target.files[0]; if(!file) return; let data; try{ data=JSON.parse(await file.text()); }catch(e){ toast("El archivo no es un respaldo JSON válido"); ev.target.value=""; return; }
+async function importarJSON(ev){ if(!esGerencia()) return; const file=ev.target.files[0]; if(!file) return; let data; try{ data=JSON.parse(await file.text()); }catch(e){ toast("El archivo no es un respaldo JSON válido"); ev.target.value=""; return; }
   if(USE_CLOUD){
     // Modo nube: el respaldo se FUSIONA — se agregan a Supabase los registros que no existan. Nunca borra ni sobreescribe.
     if(!confirm("Se agregarán a la base compartida los registros del respaldo que NO existan todavía. No se borra ni se sobreescribe nada. ¿Continuar?")){ ev.target.value=""; return; }
     showLoader("Restaurando respaldo…"); let agregados=0, fallidos=0, omitidosDuplicados=0; const tablas=[]; const errores=[];
     for(const t of TABLES){ const rows=Array.isArray(data[t])?data[t]:[]; if(!rows.length) continue;
       const existentes=new Set((store[t]||[]).map(r=>r.id)); const vistos=(store[t]||[]).slice(), nuevos=[]; for(const r of rows){ if(!r||!r.id||existentes.has(r.id)) continue; if(duplicadoEn(t,r,vistos)){ omitidosDuplicados++; continue; } nuevos.push(r); vistos.push(r); } if(!nuevos.length) continue; let ok=0;
-      for(let i=0;i<nuevos.length;i+=200){ const lote=nuevos.slice(i,i+200); const {error}=await sb.from(t).upsert(lote,{onConflict:"id",ignoreDuplicates:true});
+      const normales=[];
+      for(const r of nuevos){
+        if(!hpEscrituraPrivada(t,r.id)){ normales.push(r); continue; }
+        try{ if(await hpEscribirRegistro(t,"restaurar",r.id,r)) ok++; }
+        catch(e){ fallidos++; if(errores.length<8) errores.push(t+" · "+r.id+": "+e.message); }
+      }
+      for(let i=0;i<normales.length;i+=200){ const lote=normales.slice(i,i+200); const {error}=await sb.from(t).upsert(lote,{onConflict:"id",ignoreDuplicates:true});
         if(!error){ ok+=lote.length; continue; }
         // si el lote falla (p. ej. una columna desconocida), se intenta fila por fila para salvar el resto
         for(const r of lote){ const {error:e2}=await sb.from(t).upsert(r,{onConflict:"id",ignoreDuplicates:true}); if(e2){ fallidos++; if(errores.length<8) errores.push(t+" · "+(r.id||"")+": "+e2.message); } else ok++; } }
@@ -6898,13 +7000,13 @@ async function consultarImpulsoPublico(){ const rif=normRif(document.getElementB
 function esRutaEmpleo(){ return /^#?empleo/i.test(location.hash||""); }
 function esRutaImpulso(){ return /^#?impulso/i.test(location.hash||""); }
 (async function(){ const av=document.getElementById("appVersion"); if(av) av.textContent="Hipposupermarket · v"+APP_VERSION; cargarConfig(); aplicarIconosApp(); showLoader("Cargando datos…"); await db.init(); aplicarIconosApp();
-  if(!db.list("usuarios").length){ await seedUsuarios(); }
+  if(!USE_CLOUD&&!db.list("usuarios").length){ await seedUsuarios(); }
   purgarFotosVencidas(); setInterval(purgarFotosVencidas, 3600000);
   // Ruta pública: cualquiera con el enlace #empleo ve solo el formulario "Trabaja con nosotros"
   if(esRutaEmpleo()){ hideLoader(); abrirFormularioPublico(); return; }
   if(esRutaImpulso()){ hideLoader(); abrirPortalImpulso(); return; }
   const savedId=localStorage.getItem("supergestion_user");
-  const u=savedId && db.list("usuarios").find(x=>x.id===savedId && x.activo!==false);
+  const u=USE_CLOUD?await hpRestaurarSesionPin():savedId && db.list("usuarios").find(x=>x.id===savedId && x.activo!==false);
   if(u){ currentUser=u; aplicarPermisos(); iniciarSesion(); pedirPermisoNotif(); show("inicio"); }
   else { hideLoader(); mostrarLogin(); }
 })();
