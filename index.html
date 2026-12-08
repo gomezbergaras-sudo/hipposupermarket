@@ -820,6 +820,29 @@
   }
 </style>
 
+<script src="./demo-hippo.js?v=10.3"></script>
+<script src="./empresas-facturacion.js?v=10.3"></script>
+<script src="./historial-deuda.js?v=10.3"></script>
+<style>
+#login.hp-demo-login { position:fixed; inset:0; z-index:50; flex-direction:column; align-items:center; background:linear-gradient(145deg,#093f36,#08665a); overflow-y:auto; justify-content:safe center; box-sizing:border-box }
+#login.hp-demo-login .hp-login-card { box-sizing:border-box; width:min(100%,42rem); max-width:42rem; padding:clamp(1rem,4vw,2rem); margin-block:auto }
+#login.hp-demo-login #loginIcon img { width:4rem; height:4rem }
+#hpDemoAccesos { margin-top:1.25rem; text-align:left }
+#hpDemoAccesos h2 { margin:1.1rem 0 .55rem; font-size:1rem }
+#hpDemoAccesos button.hp-demo-acceso { display:block; box-sizing:border-box; width:100%; min-height:4.5rem; padding:.8rem 1rem; border:1px solid #b2dace; border-radius:.8rem; text-align:left; color:#12382f; background:#f6fcfa; cursor:pointer; font:inherit }
+#hpDemoAccesos button.hp-demo-acceso:hover { background:#d9f6eb }
+#hpDemoAccesos button.hp-demo-acceso.hp-demo-master { background:#bcebd8; border-color:#8cd4ba }
+#hpDemoAccesos .hp-demo-acceso strong,#hpDemoAccesos .hp-demo-acceso span { display:block }
+#hpDemoAccesos .hp-demo-acceso span { margin-top:.25rem; color:#315b51; font-size:.875rem }
+#hpDemoAccesos .hp-demo-opciones { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr)); gap:.6rem }
+#hpDemoAccesos .hp-demo-restaurar { display:block; margin:1rem auto 0; padding:.35rem; cursor:pointer; background:transparent; border:0; color:inherit; font:inherit; font-size:.875rem; text-decoration:underline }
+#hpDemoAviso { padding:.38rem .75rem; text-align:center; color:#56330b; background:#fff1c9; font-size:.84rem }
+#hpDemoAviso button { margin-left:.65rem; padding:.2rem; text-decoration:underline; font-weight:700; cursor:pointer }
+.hp-demo-portal { position:fixed; inset:0; z-index:70; overflow:auto; background:#f1f5f9 }
+.hp-demo-portal-bar { position:sticky; top:0; z-index:2; padding:.65rem 1rem; background:#fff1c9; color:#56330b; text-align:center }
+.hp-demo-portal-bar button { margin-left:.65rem; font-weight:700; text-decoration:underline; cursor:pointer }
+</style>
+<style>@media print{body.hp-imprimir-venta > :not(#modal){display:none!important}body.hp-imprimir-venta #modal{position:static!important;display:block!important;background:white!important}body.hp-imprimir-venta #modal > :first-child{display:none!important}body.hp-imprimir-venta #modal > :last-child{position:static!important;max-height:none!important;overflow:visible!important;box-shadow:none!important}#hpReciboVenta .print\:hidden{display:none!important}}</style>
 </head>
 
 <body class="bg-slate-100 text-slate-800 antialiased">
@@ -828,8 +851,7 @@
 <div id="loadingZone" aria-hidden="true"><img id="lzLogo" class="lz-logo" alt=""><div class="lz-bar"><span></span></div><div id="lzTxt" class="lz-txt">Cargando…</div></div>
 
 <!-- ===================== CONFIGURACIÓN ===================== -->
-<!-- Para BASE DE DATOS COMPARTIDA pon aquí tu URL y clave pública de Supabase.
-     Vacío = modo local (datos solo en este dispositivo). -->
+<!-- Configuración pública del proyecto Supabase. La sesión de Auth controla el acceso. -->
 <script>
   const CONFIG = {
     SUPABASE_URL: "https://bgsabcyamfglordllkbn.supabase.co",
@@ -858,6 +880,8 @@
       <span id="modeBadge" class="hp-dot" title="Estado de la conexión" onclick="toast(this.title)"></span>
     </div>
   </div>
+<button id="hpEmpresaBoton" type="button" hidden onclick="hpAbrirEmpresas()" class="mx-3 mb-2 max-w-full truncate rounded-lg bg-white/90 px-3 py-1.5 text-sm font-semibold text-teal-900"></button>
+<div id="hpDemoAviso" hidden><strong id="hpDemoEtiqueta">Modo demo</strong><button type="button" onclick="hpVolverAlDemo()">Cambiar perfil demo</button></div>
 </header>
 
 <!-- ===== Escáner de código de barras ===== -->
@@ -881,8 +905,11 @@
   <div class="hp-login-card">
     <div id="loginIcon" class="mb-3"></div>
     <h1 id="loginNombre" class="font-bold">SuperGestión</h1>
-    <p class="text-sm mb-5">Ingresa con tu usuario y clave.</p>
-    <form id="loginRoles" onsubmit="event.preventDefault();loginManual()"></form>
+    <p id="hpInstruccionLogin" class="text-sm mb-5">Ingresa con tu correo y contraseña.</p>
+    <form id="loginRoles" onsubmit="event.preventDefault();hpLogin()"></form>
+    <button id="hpAbrirDemo" type="button" onclick="hpEntrarDemo()" style="width:100%;margin-top:1rem;padding:.7rem 1rem;border:1px solid #b9ece1;border-radius:.85rem;background:#e0fbf4;color:#134e44;font-weight:700">Entrar al demo</button>
+    <div id="hpDemoAccesos" hidden></div>
+    <p id="hpLoginError" class="mt-3 text-sm" role="status"></p>
   </div>
 </div>
 
@@ -1316,6 +1343,7 @@
             <button onclick="openFacturasProv()" class="fin-acc">📄<span>Facturas por proveedor</span></button>
             <button onclick="openReportePagos()" class="fin-acc">📊<span>Reporte de pagos</span></button>
             <button onclick="openDeuda()" class="fin-acc">➕<span>Nueva deuda</span></button>
+            <button onclick="openHistorialDeuda()" class="fin-acc">🕘<span>Historial de deuda</span></button>
           </div>
           <div class="flex flex-wrap gap-2 mt-2">
             <button onclick="openImportarFinanzas()" class="text-[11px] bg-slate-100 text-slate-600 px-3 py-1.5 rounded-lg font-semibold">📤 Importar Excel</button>
@@ -1363,7 +1391,7 @@
       <div class="desk-actions">
         <button id="cfNuevoPago" type="button" onclick="openPagoProv()" class="desk-btn desk-btn-main" hidden>Registrar pago</button>
         <button type="button" onclick="exportarConciliacionFacturas()" class="desk-btn">Exportar día a Excel</button>
-        <button type="button" onclick="guardarReferenciasConciliacion()" class="desk-btn">Guardar referencias</button>
+        <button type="button" id="cfGuardarReferencias" onclick="guardarReferenciasConciliacion()" class="desk-btn">Guardar referencias</button>
       </div>
     </div>
     <div class="desk-panel desk-filters">
@@ -1392,6 +1420,7 @@
     <div class="flex flex-wrap gap-2 mb-3">
       <button onclick="openFacturasRec()" class="text-xs bg-teal-700 text-white px-3 py-2 rounded-xl font-semibold">📥 Registrar del día</button>
       <button onclick="openFacturasProv()" class="text-xs bg-indigo-600 text-white px-3 py-2 rounded-xl font-semibold">🧾 Por proveedor</button>
+      <button onclick="openHistorialDeuda('facturas_rec')" class="text-xs bg-slate-100 text-slate-800 px-3 py-2 rounded-xl font-semibold">Historial de deuda</button>
     </div>
     <div id="frvResumen" class="mb-2"></div>
     <input id="frvBuscar" oninput="renderFacturasRecView()" placeholder="🔎 Proveedor, RIF o N° de factura" class="w-full mb-2 px-3 py-2 rounded-xl border border-slate-200 text-sm">
@@ -1421,7 +1450,9 @@
   </section>
 
   <!-- ======== AJUSTES ======== -->
+  <section data-view="facturacion" hidden><div id="hpFacturacion"></div></section>
   <section data-view="ajustes" hidden>
+    <button type="button" onclick="hpConfigurarModulos()" class="mb-3 w-full rounded-xl bg-teal-700 py-2.5 font-semibold text-white">Módulos de la empresa</button>
     <h2 class="text-lg font-bold mb-3">Ajustes</h2>
     <!-- v9.0 · Apariencia: 5 temas visuales e iconos modernos -->
     <div class="bg-white rounded-2xl p-4 shadow-sm mb-3">
@@ -1438,7 +1469,7 @@
     <div class="bg-white rounded-2xl p-4 shadow-sm mb-3">
       <p class="font-semibold text-sm mb-2">Configuración</p>
       <label class="block text-xs text-slate-500 mb-1">Nombre principal (el que quieras mostrar)</label>
-      <input id="cfgNombre" placeholder="Ej: Supermercado La Familia" class="px-3 py-2 rounded-xl border border-slate-200 mb-3 w-full" />
+      <input id="cfgNombre" readonly class="px-3 py-2 rounded-xl border border-slate-200 mb-3 w-full" />
       <label class="block text-xs text-slate-500 mb-1">Logo de la empresa</label>
       <div class="flex items-center gap-3 mb-3">
         <div id="logoPreview" class="w-14 h-14 rounded-xl border border-slate-200 grid place-items-center overflow-hidden bg-slate-50 text-2xl">🛒</div>
@@ -1485,7 +1516,7 @@
         <button onclick="exportarJSON()" class="bg-slate-200 text-slate-700 text-sm font-semibold px-3 py-2 rounded-xl">⬇ Respaldar</button>
         <label class="bg-slate-200 text-slate-700 text-sm font-semibold px-3 py-2 rounded-xl cursor-pointer">⬆ Restaurar (agrega lo que falte)<input type="file" accept=".json" class="hidden" onchange="importarJSON(event)"></label>
         <button onclick="cargarDemo()" class="bg-slate-200 text-slate-700 text-sm font-semibold px-3 py-2 rounded-xl">✨ Datos de ejemplo</button>
-        <button onclick="borrarTodo()" class="bg-red-100 text-red-700 text-sm font-semibold px-3 py-2 rounded-xl">🗑 Borrar todo</button>
+
       </div>
     </div>
     <div id="estadoBD" class="rounded-2xl p-4 text-sm"></div>
@@ -1544,7 +1575,7 @@ let retardoTol=0;   // minutos de tolerancia antes de descontar por retardo
 let retardoBsMin=0; // Bs a descontar por cada minuto tarde pasada la tolerancia
 let verMonedaCfg="$"; // moneda de visualización compartida: "$" (base) o "Bs" (convierte con la tasa)
 let idiomaCfg="es"; // idioma de la interfaz: "es" español o "zh" chino tradicional (lo gestiona gerencia)
-const APP_VERSION="9.4"; // v9.4: conciliación de pagos y protección contra duplicados
+const APP_VERSION="10.0";
 // Días mínimos de vida útil restante para ACEPTAR un producto en recepción (por categoría).
 // Basado en práctica común de retail (más vida restante en perecederos) e incluye tus ejemplos (pan 5, leche 15). Ajustables.
 const MIN_VENC={ "Panadería":5, "Lácteos":15, "Carnes":7, "Charcutería":7, "Frutas y verduras":5, "Bebidas":30, "Abarrotes":60, "Otros":15, "Limpieza":0 };
@@ -1555,16 +1586,7 @@ let ultimaSyncTs=Date.now(), lastSyncISO=null;
 let _dlCache={emp:-1,prov:-1,prod:-1}; // memo de datalists grandes
 function marcarSync(){ ultimaSyncTs=Date.now(); lastSyncISO=new Date().toISOString(); pintarUltSync(); }
 function uid(){ return "id"+Math.random().toString(36).slice(2,10)+Date.now().toString(36); }
-const LS_KEY="supergestion_v2";
-function lsLoad(){ try{ return JSON.parse(localStorage.getItem(LS_KEY))||{}; }catch(e){ return {}; } }
-function lsSave(){ localStorage.setItem(LS_KEY, JSON.stringify(store)); }
 
-// Trae TODAS las filas de una tabla en páginas de 1000 (Supabase limita a 1000 por consulta).
-// Sin esto, tablas grandes como productos (miles de filas) se cargaban incompletas y "desaparecían" datos.
-async function fetchAllRows(t, sinceISO){ const page=1000; let from=0, all=[];
-  while(true){ let q=sb.from(t).select("*"); if(sinceISO) q=q.gt("actualizado", sinceISO); q=q.order("id",{ascending:true}).range(from, from+page-1);
-    const { data, error }=await q; if(error) throw error; const rows=data||[]; all=all.concat(rows); if(rows.length<page) break; from+=page; }
-  return all; }
 /* ---- Reinicio de deuda (v8.6): todo lo registrado ANTES del corte queda archivado (no se borra) ---- */
 const FIN_ARCH_T=new Set(["facturas_rec","deudas","pagos_prov"]);
 let corteDeuda="", _verArchivoFin=false, _dataVer=0; const _finActCache={};
@@ -1603,47 +1625,14 @@ function duplicadoExistente(t,row,exceptId){ return duplicadoEn(t,row,store[t]||
 function filtrarDuplicadosTabla(t,rows,base){ const vistos=(base||[]).slice(), salida=[]; for(const r of (rows||[])){ if(!r||duplicadoEn(t,r,vistos)) continue; salida.push(r); vistos.push(r); } return salida; }
 function mensajeDuplicado(t){ const n={empleados:"trabajador",proveedores:"proveedor",facturas_rec:"factura o nota",pagos_prov:"pago",productos:"producto",candidatos:"candidato",asistencia:"asistencia",dias_libres:"día libre",cashea_banco:"movimiento"}[t]||"registro"; return "Ya existe un "+n+" con esos datos. Revisa el que ya está cargado antes de guardarlo otra vez."; }
 const db = {
-  async init(){
-    if (CONFIG.SUPABASE_URL && CONFIG.SUPABASE_ANON_KEY && window.supabase){
-      try{
-        sb = window.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY);
-        const { error } = await sb.from("empleados").select("id").limit(1);
-        if (error) throw error; USE_CLOUD = true;
-      }catch(e){ USE_CLOUD=false; console.warn("Supabase no disponible, modo local:", e.message); }
-    }
-    // Carga TODAS las tablas EN PARALELO (mucho más rápido que una por una)
-    if (USE_CLOUD){ await Promise.all(TABLES.map(async t=>{ try{ store[t]=await fetchAllRows(t); }catch(e){ try{ const {data}=await sb.from(t).select("*"); store[t]=data||[]; }catch(_){ store[t]=[]; } } })); suscribirRealtime(); }
-    else { const s=lsLoad(); TABLES.forEach(t=> store[t]=s[t]||[]); }
-    _dlCache={emp:-1,prov:-1,prod:-1}; cargarConfigCompartida(); marcarSync();
-  },
-  async recargar(){ // sincronización: incremental (solo cambios) con respaldo a completa
-    if(USE_CLOUD){
-      let inc = !!lastSyncISO;
-      if(inc){
-        try{ await Promise.all(TABLES.map(async t=>{ const data = await fetchAllRows(t, lastSyncISO);
-            (data||[]).forEach(row=>{ const i=store[t].findIndex(r=>r.id===row.id); if(i>=0) store[t][i]=row; else store[t].push(row); }); }));
-        }catch(e){ inc=false; } // si falta la columna "actualizado", carga completa
-      }
-      if(!inc){ await Promise.all(TABLES.map(async t=>{
-          // No pisar datos ya cargados con un resultado vacío (protege ante fallos de lectura/RLS o cortes de red)
-          try{ const fresh=await fetchAllRows(t); if(fresh.length || !(store[t]&&store[t].length)) store[t]=fresh; }
-          catch(e){ try{ const {data}=await sb.from(t).select("*"); if((data&&data.length) || !(store[t]&&store[t].length)) store[t]=data||store[t]||[]; }catch(_){ } } })); }
-      _dlCache={emp:-1,prov:-1,prod:-1};
-    }
-    else { const s=lsLoad(); TABLES.forEach(t=> store[t]=s[t]||[]); }
-    cargarConfigCompartida(); marcarSync(); try{ if(currentUser){ const u=(store.usuarios||[]).find(x=>x.id===currentUser.id); if(u) refrescarUsuarioActual(u); } }catch(_){}
-  },
+  init: hpCargarDatos,
+  recargar: hpRecargarDatos,
   list(t){ const a=store[t]||[]; if(!FIN_ARCH_T.has(t) || !corteDeuda || _verArchivoFin) return a;
     const c=_finActCache[t]; if(c && c.src===a && c.len===a.length && c.ver===_dataVer && c.corte===corteDeuda) return c.out;
-    const out=a.filter(r=>String(r.creado||"")>=corteDeuda); _finActCache[t]={src:a,len:a.length,ver:_dataVer,corte:corteDeuda,out}; return out; },
-  async insert(t,row){ if(duplicadoExistente(t,row)) throw new Error(mensajeDuplicado(t)); _dataVer++; row.id=row.id||uid(); row.creado=row.creado||new Date().toISOString();
-    if(USE_CLOUD){ const {data,error}=await sb.from(t).insert(row).select(); if(error){ if(error.code==="23505") throw new Error(mensajeDuplicado(t)); throw error; } store[t].push((data&&data[0])||row); }
-    else { store[t].push(row); lsSave(); } return row; },
-  async update(t,id,patch){ const actual=(store[t]||[]).find(r=>r.id===id)||{id}; const candidato={...actual,...patch,id}; if(duplicadoExistente(t,candidato,id)) throw new Error(mensajeDuplicado(t)); _dataVer++; if(USE_CLOUD){ const {data,error}=await sb.from(t).update(patch).eq("id",id).select("id"); if(error){ if(error.code==="23505") throw new Error(mensajeDuplicado(t)); throw error; }
-      if(Array.isArray(data) && data.length===0) throw new Error("La base de datos no guardó el cambio (la tabla «"+t+"» no permite modificar ese registro)."); }
-    const i=store[t].findIndex(r=>r.id===id); if(i>=0) store[t][i]={...store[t][i],...patch}; _dataVer++; if(!USE_CLOUD) lsSave(); },
-  async remove(t,id){ _dataVer++; if(USE_CLOUD){ const {error}=await sb.from(t).delete().eq("id",id); if(error) throw error; }
-    store[t]=store[t].filter(r=>r.id!==id); if(!USE_CLOUD) lsSave(); }
+    const corte=Date.parse(corteDeuda); const out=Number.isNaN(corte)?a:a.filter(r=>Date.parse(r.creado)>=corte); _finActCache[t]={src:a,len:a.length,ver:_dataVer,corte:corteDeuda,out}; return out; },
+  insert: hpInsertar,
+  update: hpActualizar,
+  remove: hpEliminar
 };
 
 /* Sincronización en vivo (Realtime) entre dispositivos/usuarios cuando hay Supabase */
@@ -1651,6 +1640,7 @@ let rtCanal=null;
 function aplicarCambioRealtime(t, payload){
   _dataVer++; const arr=store[t]; if(!arr) return;
   const nuevo=payload.new, viejo=payload.old;
+  if (!hpEmpresa || nuevo?.empresa_id !== hpEmpresa.id) return;
   if(payload.eventType==="INSERT"){ if(nuevo && !arr.some(r=>r.id===nuevo.id)){ arr.push(nuevo);
       // alerta en los demás dispositivos al crearse una tarea o asignación
       if(currentUser){ if(t==="notificaciones"){ if(nuevo.usuario_id===currentUser.id){ sonarNuevo(); toast("🔔 "+(nuevo.titulo||"Nueva notificación")); mostrarNotifSistema(nuevo.titulo, nuevo.mensaje); pintarCampana(); } }
@@ -1659,6 +1649,7 @@ function aplicarCambioRealtime(t, payload){
     } }
   else if(payload.eventType==="UPDATE"){ if(nuevo){ const i=arr.findIndex(r=>r.id===nuevo.id); if(i>=0) arr[i]=nuevo; else arr.push(nuevo); } }
   else if(payload.eventType==="DELETE"){ if(viejo) store[t]=arr.filter(r=>r.id!==viejo.id); }
+  if(t==="config") cargarConfigCompartida();
   // si el usuario cambió sus propios permisos en otro dispositivo, refrescar acceso
   if(t==="usuarios" && currentUser && nuevo && nuevo.id===currentUser.id){ refrescarUsuarioActual(nuevo); }
   ultimaSyncTs=Date.now(); pintarUltSync();
@@ -1666,21 +1657,10 @@ function aplicarCambioRealtime(t, payload){
   if(t==="sesiones" && currentView!=="conexiones"){ if(currentView==="inicio" && esGerencia() && nuevo && nuevo.geo_estado==="fuera"){ try{ renderInicioHero(); }catch(_){} } return; }
   if(currentUser) render();
 }
-function suscribirRealtime(){
-  try{ if(rtCanal) sb.removeChannel(rtCanal);
-    rtCanal=sb.channel("supergestion-rt");
-    TABLES.forEach(t=> rtCanal.on("postgres_changes",{event:"*",schema:"public",table:t},(p)=>aplicarCambioRealtime(t,p)));
-    rtCanal.subscribe();
-  }catch(e){ console.warn("Realtime no disponible:", e.message); }
-}
 
 /* ===================== AJUSTES ===================== */
-const SET_KEY="supergestion_ajustes";
-const CLAVES_DEF={ "Gerencia":"123456", "Supervisor":"111111", "Personal operativo":"222222" };
-let ajustes={ nombre:"Hipposupermarket", horaEntrada:"08:00", moneda:"Bs", logo:"", claves:{...CLAVES_DEF} };
-function cargarConfig(){ try{ ajustes={...ajustes,...(JSON.parse(localStorage.getItem(SET_KEY))||{})}; }catch(e){}
-  ajustes.claves={ ...CLAVES_DEF, ...(ajustes.claves||{}) }; }
-function guardarConfigLS(){ localStorage.setItem(SET_KEY,JSON.stringify(ajustes)); }
+let ajustes={ nombre:"Hipposupermarket", horaEntrada:"08:00", moneda:"Bs", logo:"" };
+
 /* Pinta el logo de Hippo como icono del navegador (favicon) y como icono de la app instalada (PWA) */
 function aplicarIconosApp(){ try{ const src=(ajustes&&ajustes.logo)?ajustes.logo:(typeof LOGO_DEFAULT!=="undefined"?LOGO_DEFAULT:""); if(!src) return; const img=new Image();
   img.onload=function(){ const teal="#0d9488";
@@ -1700,17 +1680,18 @@ function aplicarIconosApp(){ try{ const src=(ajustes&&ajustes.logo)?ajustes.logo
   img.onerror=function(){}; img.src=src;
 }catch(e){} }
 function guardarAjustes(){
-  ajustes.nombre=document.getElementById("cfgNombre").value||"Hipposupermarket";
+  if (!esGerencia()) return;
   ajustes.horaEntrada=document.getElementById("cfgHoraEntrada").value||"08:00";
   ajustes.rif=(document.getElementById("cfgRif")?.value||"").trim();
   ajustes.moneda=document.getElementById("cfgMoneda").value||"Bs";
-  guardarConfigLS(); aplicarIconosApp(); toast("Ajustes guardados"); render();
+  guardarPreferenciasEmpresa();
 }
 /* ---------- CONFIG COMPARTIDA (tipo de cambio y áreas) ---------- */
 function cargarConfigCompartida(){ const rows=store.config||[];
+  hpCargarPreferencias(rows);
   { const dc=rows.find(r=>r.id==="deuda_corte"); corteDeuda=(dc&&dc.valor)?String(dc.valor).replace(/^"|"$/g,""):""; _dataVer++; }
   { const rb=rows.find(r=>r.id==="rubros_fac"); let v=rb&&rb.valor; if(typeof v==="string"){ try{ v=JSON.parse(v); }catch(e){ v=[]; } } RUBROS_FAC=Array.isArray(v)?v.filter(x=>x&&x.id&&x.nombre):[]; }
-  const tc=rows.find(r=>r.id==="tipo_cambio"); if(tc && Number(tc.valor)>0) tipoCambio=Number(tc.valor);
+  const tc=rows.find(r=>r.id==="tipo_cambio"); tipoCambio=Number(tc?.valor)>0?Number(tc.valor):(hpEmpresa?.slug==="hipposupermarket"?745:0);
   const ar=rows.find(r=>r.id==="areas"); let av=ar&&ar.valor; if(typeof av==="string"){ try{av=JSON.parse(av);}catch(e){} } if(Array.isArray(av)&&av.length) AREAS=av;
   const bk=rows.find(r=>r.id==="bancos"); let bv=bk&&bk.valor; if(typeof bv==="string"){ try{bv=JSON.parse(bv);}catch(e){} } if(Array.isArray(bv)) BANCOS=bv;
   const vc=rows.find(r=>r.id==="ver_costo"); if(vc!==undefined && vc){ const v=vc.valor; verCostoCfg = (v===true||v==="true"||v===1||v==="1"); }
@@ -1758,19 +1739,22 @@ async function setRetardoCfg(){ if(!esRRHH()){ toast("Solo gerencia o RRHH"); re
 /* Minutos tarde del periodo (pasada la tolerancia) y su descuento en Bs */
 function minutosTardePeriodo(empId, per){ const e=empById(empId); const nombre=e?e.nombre:""; return db.list("asistencia").filter(a=>(a.fecha||"").startsWith(per) && (a.empleado_id===empId || a.empleado===nombre)).reduce((s,a)=>s+Math.max(0,(Number(a.tardanza)||0)-retardoTol),0); }
 function descuentoRetardoEmp(empId, per){ return +(minutosTardePeriodo(empId,per)*retardoBsMin).toFixed(2); }
-async function setConfig(id,valor){ const rows=store.config||[]; const ex=rows.find(r=>r.id===id);
-  try{ if(ex) await db.update("config",id,{valor}); else await db.insert("config",{id,valor}); }catch(e){ toast("Error: "+e.message); } cargarConfigCompartida(); }
+async function setConfig(id,valor){
+  try { await hpConfigGuardar(id,valor); }
+  catch (error) { toast("Error: "+error.message); }
+}
 /* Conversión de moneda */
 function bsToUsd(bs){ return tipoCambio>0? (Number(bs)||0)/tipoCambio : 0; }
 function usdToBs(usd){ return (Number(usd)||0)*tipoCambio; }
 function fmtBs(n){ return (Number(n)||0).toLocaleString("es-VE",{maximumFractionDigits:2})+" Bs"; }
 function fmtUsd(n){ return "$"+(Number(n)||0).toLocaleString("es-VE",{maximumFractionDigits:2}); }
 /* ---------- GESTIÓN DE USUARIOS (solo gerencia) ---------- */
-function openUsuario(id){ const u=id?db.list("usuarios").find(x=>x.id===id):{permisos:[],activo:true};
+function openUsuario(id){ if(!esGerencia()) return; const u=id?db.list("usuarios").find(x=>x.id===id):{permisos:[],activo:true};
   const set=new Set(u.permisos||[]);
   openModal(`<h3 class="font-bold text-lg mb-3">${id?"Editar":"Nuevo"} usuario</h3><div class="space-y-3">
     ${field("nombre","Nombre del usuario",u.nombre)}
-    <div><label class="text-xs text-slate-500">Clave (6 dígitos)</label><input id="f_clave" inputmode="numeric" maxlength="6" value="${esc(u.clave||"")}" class="w-full px-3 py-2 rounded-xl border border-slate-200 tracking-widest"></div>
+    ${field("correo_acceso","Correo de acceso (Supabase Auth)",u.correo_acceso,"email")}
+    <p class="text-xs text-slate-500">${id?"ID de la ficha: "+esc(id)+" · ":""}El administrador de Supabase vincula el correo con la ficha.</p>
     <div><label class="text-xs text-slate-500">Áreas que supervisa (días libres / incidencias) — puedes marcar varias</label>
       <div class="grid grid-cols-2 gap-1.5 bg-slate-50 rounded-xl p-2 mt-1">${AREAS.map(a=>`<label class="flex items-center gap-2 text-sm"><input type="checkbox" class="uarea" value="${esc(a)}" ${usuarioAreas(u).some(x=>mismaAreaCI(x,a))?"checked":""}> ${esc(a)}</label>`).join("")}</div></div>
     <div><label class="text-xs text-slate-500">Idioma de la app para este usuario</label><select id="f_idioma" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"><option value="es" ${u.idioma!=="zh"?"selected":""}>Español</option><option value="zh" ${u.idioma==="zh"?"selected":""}>繁體中文 (chino tradicional)</option></select></div>
@@ -1797,7 +1781,8 @@ function togglePermisosBox(){ const g=document.getElementById("f_es_gerencia").c
 function marcarTodos(v){ OPCIONES.forEach(([o])=>{ const el=document.getElementById("perm_"+o); if(el) el.checked=v; }); }
 async function saveUsuario(id){
   const nombre=(document.getElementById("f_nombre").value||"").trim();
-  const clave=(document.getElementById("f_clave").value||"").trim();
+  if (!esGerencia()) return;
+  const correo_acceso=document.getElementById("f_correo_acceso").value.trim();
   const areas=[...document.querySelectorAll(".uarea:checked")].map(el=>el.value);
   const area=areas[0]||"";  // primera área (compatibilidad con lo anterior)
   const es_g=document.getElementById("f_es_gerencia").checked;
@@ -1807,11 +1792,11 @@ async function saveUsuario(id){
   const empleado_id=(document.getElementById("f_empleado_id")?.value||"")||null;
   const idioma=(document.getElementById("f_idioma")?.value==="zh")?"zh":"es";
   if(!nombre){ toast("Falta el nombre"); return; }
-  if(!/^\d{6}$/.test(clave)){ toast("La clave debe ser de 6 dígitos"); return; }
+  if(correo_acceso && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo_acceso)){ toast("Revisa el correo de acceso"); return; }
   const permisos=es_g?[]:OPCIONES.filter(([o])=>document.getElementById("perm_"+o)?.checked).map(([o])=>o);
   // no dejar el sistema sin ninguna gerencia
   if(id){ const otros=db.list("usuarios").filter(u=>u.id!==id && u.es_gerencia); if(!es_g && otros.length===0){ toast("Debe quedar al menos un usuario de gerencia"); return; } }
-  const row={nombre,clave,area,areas,empleado_id,idioma,es_gerencia:es_g,es_supervisor:es_sup,es_asistente:es_asis,es_rrhh,permisos,activo};
+  const row={nombre,correo_acceso,area,areas,empleado_id,idioma,es_gerencia:es_g,es_supervisor:es_sup,es_asistente:es_asis,es_rrhh,permisos,activo};
   const btn=document.querySelector('#modalContent button[onclick^="saveUsuario"]'); if(btn){ btn.disabled=true; btn.textContent="Guardando…"; }
   try{ if(id){ await db.update("usuarios",id,row); if(currentUser&&currentUser.id===id){ refrescarUsuarioActual({...currentUser,...row}); } } else await db.insert("usuarios",row);
     closeModal(); render(); toast(id&&currentUser&&currentUser.id!==id?"✔ Permisos guardados. Se aplican en su dispositivo en segundos.":"✔ Usuario guardado"); }
@@ -1831,9 +1816,9 @@ function renderUsuarios(){ const c=document.getElementById("listaUsuarios"); if(
 }
 function subirLogo(ev){ const f=ev.target.files[0]; if(!f) return; const rd=new FileReader();
   rd.onload=()=>{ const img=new Image(); img.onload=()=>{ const max=256; let{width:w,height:h}=img; if(w>h&&w>max){ h=h*max/w; w=max; } else if(h>max){ w=w*max/h; h=max; }
-    const cv=document.createElement("canvas"); cv.width=w; cv.height=h; cv.getContext("2d").drawImage(img,0,0,w,h); ajustes.logo=cv.toDataURL("image/png"); guardarConfigLS(); aplicarIconosApp(); render(); toast("Logo actualizado"); };
+    const cv=document.createElement("canvas"); cv.width=w; cv.height=h; cv.getContext("2d").drawImage(img,0,0,w,h); ajustes.logo=cv.toDataURL("image/png"); guardarPreferenciasEmpresa(); };
     img.src=rd.result; }; rd.readAsDataURL(f); ev.target.value=""; }
-function quitarLogo(){ ajustes.logo=""; guardarConfigLS(); aplicarIconosApp(); render(); toast("Logo quitado"); }
+function quitarLogo(){ if(!esGerencia()) return; ajustes.logo=""; guardarPreferenciasEmpresa(); }
 const LOGO_DEFAULT="data:image/jpeg;base64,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";
 function pintarMarca(){
   const logo=ajustes.logo||LOGO_DEFAULT;
@@ -1842,7 +1827,7 @@ function pintarMarca(){
   const ln=document.getElementById("loginNombre"); if(ln) ln.textContent=ajustes.nombre||"Hipposupermarket";
 }
 function money(n){ n=Number(n)||0; if(verMonedaCfg==="Bs"){ return (n*(tipoCambio||0)).toLocaleString("es-VE",{maximumFractionDigits:2})+" Bs"; } return n.toLocaleString("es-VE",{maximumFractionDigits:2})+" $"; }
-async function toggleMoneda(){ verMonedaCfg = (verMonedaCfg==="Bs"?"$":"Bs"); await setConfig("ver_moneda", verMonedaCfg); render(); pintarMoneda(); toast("Mostrando montos en "+(verMonedaCfg==="Bs"?"bolívares":"dólares")); }
+async function toggleMoneda(){ verMonedaCfg = (verMonedaCfg==="Bs"?"$":"Bs"); if(esGerencia()) await setConfig("ver_moneda", verMonedaCfg); render(); pintarMoneda(); toast("Mostrando montos en "+(verMonedaCfg==="Bs"?"bolívares":"dólares")); }
 function pintarMoneda(){ const b=document.getElementById("btnMoneda"); if(b) b.textContent=(verMonedaCfg==="Bs"?"Bs":"$"); }
 
 /* ===================== UI HELPERS ===================== */
@@ -1890,8 +1875,8 @@ function puedeEditarEmpleado(){ return !!(currentUser && (currentUser.es_gerenci
 function puedeEditarInv(){ return !!(currentUser && (currentUser.es_gerencia || (currentUser.permisos||[]).includes("inventario_editar"))); }
 /* Proveedores: crear, modificar y eliminar solo gerencia o los perfiles con el permiso "proveedores_editar" */
 function puedeEditarProv(){ return !!(currentUser && (currentUser.es_gerencia || (currentUser.permisos||[]).includes("proveedores_editar"))); }
-/* Pagos y abonos de facturas / notas de entrega: editar, corregir o eliminar solo gerencia o perfiles con "pagos_editar" (registrar nuevos sigue siendo de quien tenga Finanzas) */
-function puedeEditarPagos(){ return !!(currentUser && (currentUser.es_gerencia || (currentUser.permisos||[]).includes("pagos_editar"))); }
+/* Corregir registros de deuda requiere acceso a Finanzas y autorización de Gerencia. */
+function puedeEditarPagos(){ return puede("deudas") && (esGerencia() || (currentUser.permisos||[]).includes("pagos_editar")); }
 function puedeRegistrarSalida(){ return !!(currentUser && (currentUser.es_gerencia || (currentUser.permisos||[]).includes("inventario_editar") || (currentUser.permisos||[]).includes("compras"))); }
 /* Editar un empleado concreto: gerencia siempre; o quien tenga permiso "empleados_editar"
    y sea de la MISMA área del empleado (si el usuario tiene áreas asignadas). */
@@ -1972,13 +1957,14 @@ const MODULES = {
   conciliacionfacturas:{parent:"finanzas",title:"Conciliación de pagos",sub:"Caja y Finanzas"},
   solicitudes:{parent:"finanzas",title:"Solicitudes a proveedores",sub:"Caja y Finanzas"},
   deudas:{parent:"finanzas",title:"Finanzas",sub:"Caja y Finanzas"},
+  facturacion:{parent:"finanzas",title:"Facturación",sub:"Ventas y cobros"},
   facturasrec:{parent:"finanzas",title:"Facturas recibidas",sub:"Caja y Finanzas"},
   conexiones:{parent:"finanzas",title:"Conexiones",sub:"Caja y Finanzas"},
 };
 const TILES_RRHH=[["empleados","👥","Personal"],["nomina","🧾","Nómina"],["nominave","⚖️","Nómina VE"],["liqnom","📋","Nómina liquidación"],["nomger","🏛️","Nómina gerencia"],["bonos","💰","Salarios"],["eval","⭐","Evaluación"],["evalsup","🎖️","Eval. sup."],["asistencia","🕒","Asistencia"],["candidatos","📨","Candidatos"]];
 const TILES_PROD=[["proveedores","🚚","Proveedores"],["inventario","📦","Inventario"],["ordenes","🧾","Órdenes"],["recepcion","📥","Recepción"],["merma","🗑️","Merma"],["quiebre","🚨","Quiebre"],["rotacion","🔥","Rotación/ABC"],["compras","🛒","Compras"]];
 const TILES_SUP=[["piso","🏬","Piso de venta"],["tareas","✅","Tareas"],["asignaciones","⏱️","Asignaciones"],["diaslibres","🗓️","Días libres"],["incpersonal","⏰","Asistencia personal"],["impulsaciones","🎪","Impulsaciones"]];
-const TILES_FIN=[["caja","💵","Caja"],["tesoreria","🏦","Tesorería"],["conciliacion","🟣","Conciliación Cashea"],["conciliacionfacturas","✅","Conciliación de pagos"],["facturasrec","📥","Facturas recibidas"],["solicitudes","📝","Solicitudes a proveedores"],["gastos","🧾","Gastos"],["deudas","📊","Finanzas"],["conexiones","🕓","Conexiones"]];
+const TILES_FIN=[["facturacion","🧾","Facturación"],["caja","💵","Caja"],["tesoreria","🏦","Tesorería"],["conciliacion","🟣","Conciliación Cashea"],["conciliacionfacturas","✅","Conciliación de pagos"],["facturasrec","📥","Facturas recibidas"],["solicitudes","📝","Solicitudes a proveedores"],["gastos","🧾","Gastos"],["deudas","📊","Finanzas"],["conexiones","🕓","Conexiones"]];
 /* ---- Idioma (chino tradicional) — solo textos del menú/etiquetas, NO los datos ---- */
 const DICT_ZH={
   "Inicio":"首頁","RRHH":"人事","Superv.":"主管","Productos":"商品","Caja":"收銀","Ajustes":"設定",
@@ -2003,8 +1989,8 @@ const NAV_TARGETS=[["inicio","🏠 Inicio (lanzador)"],["rrhh","👥 RRHH (lanza
   ["empleados","Personal"],["nomina","Nómina"],["nominave","Nómina VE"],["asistencia","Asistencia"],["candidatos","Candidatos"],["bonos","Salarios y bonos"],["eval","Evaluación"],
   ["piso","Piso de venta"],["tareas","Tareas"],["asignaciones","Asignaciones"],
   ["inventario","Inventario"],["ordenes","Órdenes"],["recepcion","Recepción"],["proveedores","Proveedores"],["rotacion","Rotación/ABC"],["compras","Compras"],["quiebre","Quiebre"],["merma","Merma"],
-  ["caja","Caja"],["tesoreria","Tesorería"],["conciliacion","Conciliación Cashea"],["conciliacionfacturas","Conciliación de pagos"],["facturasrec","Facturas recibidas"],["solicitudes","Solicitudes a proveedores"],["deudas","Finanzas"],["conexiones","Conexiones"]];
-function navPuedeTarget(t){ if(t==="inicio") return true; const g={rrhh:RRHH_VIEWS, productos:PROD_VIEWS, supervisores:SUP_VIEWS, finanzas:FIN_VIEWS}[t]; if(g) return g.some(v=>puede(v)); return puede(t); }
+  ["facturacion","Facturación"],["caja","Caja"],["tesoreria","Tesorería"],["conciliacion","Conciliación Cashea"],["conciliacionfacturas","Conciliación de pagos"],["facturasrec","Facturas recibidas"],["solicitudes","Solicitudes a proveedores"],["deudas","Finanzas"],["conexiones","Conexiones"]];
+function navPuedeTarget(t){ if(t==="inicio") return true; const g={rrhh:RRHH_VIEWS, productos:PROD_VIEWS, supervisores:SUP_VIEWS, finanzas:FIN_VIEWS}[t]; if(g) return g.some(puedeNavegar); return puedeNavegar(t); }
 function pintarNav(){ const btns=document.querySelectorAll('.tab[data-slot]');
   btns.forEach(b=>{ const i=Number(b.dataset.slot); const cfg=navTabsCfg[i]||NAV_DEFAULT[i]; if(!cfg){ b.style.display="none"; return; }
     b.dataset.target=cfg.target; const ic=b.querySelector(".navic"); if(ic) ic.textContent=cfg.icon||"•"; const l=b.querySelector(".tl"); if(l) l.textContent=cfg.label||"";
@@ -2038,44 +2024,39 @@ let currentView="inicio";
 const RRHH_VIEWS=["empleados","nomina","bonos","eval","evalsup","asistencia","candidatos","nominave","liqnom","nomger"];
 const PROD_VIEWS=["proveedores","inventario","ordenes","recepcion","merma","quiebre","rotacion","compras"];
 const SUP_VIEWS=["piso","tareas","asignaciones","diaslibres","incpersonal","impulsaciones"];
-const FIN_VIEWS=["caja","tesoreria","conciliacion","conciliacionfacturas","facturasrec","solicitudes","deudas","conexiones"];
+const FIN_VIEWS=["facturacion","caja","tesoreria","conciliacion","conciliacionfacturas","facturasrec","solicitudes","deudas","conexiones"];
 // Todas las opciones que gerencia puede otorgar/quitar por usuario (tesoreria es solo gerencia, por eso no está aquí)
 const OPCIONES=[
   ["metricas_rrhh","📊 Ver métricas de Personal y RRHH (inicio)"],["metricas_sup","📊 Ver métricas de Supervisores (inicio)"],["metricas_prod","📊 Ver métricas de Productos y Compras (inicio)"],["metricas_fin","📊 Ver métricas de Caja y Finanzas (inicio)"],
   ["empleados","Personal"],["empleados_editar","Modificar personal (editar datos de empleados)"],["nomina","Nómina"],["nominave","Nómina y beneficios (Venezuela)"],["bonos","Salarios y bonos"],["eval","Evaluación de personal"],["evalsup","Evaluación de supervisores"],["asistencia","Asistencia"],["candidatos","Candidatos / Bolsa de empleo"],
   ["piso","Piso de venta"],["tareas","Tareas"],["asignaciones","Asignaciones"],["diaslibres","Días libres"],["incpersonal","Incidencias de personal (asistencia)"],["impulsaciones","Impulsaciones de proveedores (ver solicitudes)"],["impulsaciones_aprobar","Aprobar o rechazar impulsaciones (supervisor encargado)"],
   ["proveedores","Proveedores"],["proveedores_editar","Modificar proveedores (crear, editar y eliminar)"],["inventario","Inventario"],["inventario_editar","Modificar inventario (crear/editar/eliminar productos y stock)"],["precios_ver","💲 Ver precio costo y precio de venta de los productos"],["precios_editar","💲 Modificar precio costo y precio de venta (incluye verlos)"],["ordenes","Órdenes de compra"],["recepcion","Recepción"],["merma","Merma"],["quiebre","Quiebre de inventario"],["rotacion","Rotación y clasificación ABC"],["compras","Compras (evaluación e indicadores del encargado)"],
-  ["caja","Caja (cierres y arqueos)"],["caja_editar","Modificar cajas con día cerrado (autorizado por gerencia)"],["tesoreria","Tesorería (totales y tasa)"],["conciliacion","Conciliación Cashea (ver y cargar el diario de banco Cashea)"],["deudas","Finanzas (deudas, pagos y facturas recibidas)"],["pagos_editar","Modificar pagos y abonos de facturas / notas de entrega (editar, corregir y eliminar)"],["rubros","Crear y editar rubros de facturas"],["solicitudes","Solicitudes a proveedores (crear y descargar PDF, métrica de compra)"],["conexiones","Conexiones (quién se conecta)"]
+  ["facturacion","Facturación (registrar ventas)"],["facturacion_reportes","Facturación (ver y descargar reportes)"],
+  ["caja","Caja (cierres y arqueos)"],["caja_editar","Modificar cajas con día cerrado (autorizado por gerencia)"],["tesoreria","Tesorería (totales y tasa)"],["conciliacion","Conciliación Cashea (ver y cargar el diario de banco Cashea)"],["deudas","Finanzas (deudas, pagos y facturas recibidas)"],["pagos_editar","Corregir deuda (editar o eliminar facturas, pagos, abonos y deudas manuales)"],["rubros","Crear y editar rubros de facturas"],["solicitudes","Solicitudes a proveedores (crear y descargar PDF, métrica de compra)"],["conexiones","Conexiones (quién se conecta)"]
 ];
 const SUP_PERM=["resumen","empleados","eval","asistencia","piso","tareas","asignaciones","diaslibres","incpersonal","proveedores","inventario","ordenes","recepcion","merma","quiebre"];
 const OP_PERM=["tareas","asignaciones","asistencia","piso","quiebre"];
 let currentUser=null;
-function puede(view){ if(!currentUser) return false; if(view==="inicio") return true; if(view==="nomger") return !!currentUser.es_gerencia; if(currentUser.es_rrhh && RRHH_TODO.includes(view)) return true; if(view==="facturasrec"||view==="gastos"||view==="conciliacionfacturas") view="deudas"; if(view==="liqnom") view="nominave"; if(currentUser.es_gerencia) return true; if(view==="ajustes") return false; return (currentUser.permisos||[]).includes(view); }
-async function seedUsuarios(){
-  await db.insert("usuarios",{nombre:"Gerencia",clave:"123456",es_gerencia:true,permisos:[],activo:true});
-  await db.insert("usuarios",{nombre:"Supervisor",clave:"111111",es_gerencia:false,permisos:SUP_PERM,activo:true});
-  await db.insert("usuarios",{nombre:"Personal operativo",clave:"222222",es_gerencia:false,permisos:OP_PERM,activo:true});
+function puede(view){ if(!currentUser || (view!=="inicio" && !hpModuloActivo(view))) return false; if(view==="facturacion_reportes" && !hpModuloActivo("facturacion")) return false; if(view==="inicio") return true; if(view==="nomger") return !!currentUser.es_gerencia; if(currentUser.es_rrhh && RRHH_TODO.includes(view)) return true; if(view==="facturasrec"||view==="gastos"||view==="conciliacionfacturas") view="deudas"; if(view==="liqnom") view="nominave"; if(currentUser.es_gerencia) return true; if(view==="ajustes") return false; return (currentUser.permisos||[]).includes(view); }
+function puedeNavegar(view){ return view==="facturacion" ? hpVentaVista() : puede(view); }
+function renderLoginRoles(){ hpRenderLogin(); }
+function setUser(u){
+  currentUser=u; document.getElementById("login").style.display="none"; aplicarPermisos();
+  if(!u.es_master && !hpEsDemo){ iniciarSesion(); pedirPermisoNotif(); }
+  show("inicio");
+  if (!hpEsDemo) setTimeout(()=>{ try{ mostrarInstallBar(); }catch(_){} },2500);
 }
-function renderLoginRoles(){
-  const cont=document.getElementById("loginRoles");
-  cont.innerHTML=`<label for="userInput">Usuario</label>
-    <input id="userInput" autocomplete="username" autocapitalize="none" class="mb-3">
-    <label for="pinInput">Clave de 6 dígitos</label>
-    <input id="pinInput" type="password" autocomplete="current-password" inputmode="numeric" maxlength="6">
-    <button type="submit" class="mt-4">Entrar</button>`;
-  setTimeout(()=>document.getElementById("userInput")?.focus(),50);
+function mostrarLogin(){
+  if (hpEsDemo) {
+    hpMostrarAccesosDemo();
+    return;
+  }
+  renderLoginRoles();
+  pintarMarca();
+  document.getElementById("hpInstruccionLogin").textContent="Ingresa con tu correo y contraseña.";
+  document.getElementById("login").style.display="flex";
 }
-function loginManual(){ const nom=(document.getElementById("userInput").value||"").trim().toLowerCase(); const v=(document.getElementById("pinInput").value||"").trim();
-  if(!nom){ toast("Escribe el nombre de usuario"); return; }
-  const u=db.list("usuarios").find(x=>x.activo!==false && (x.nombre||"").trim().toLowerCase()===nom);
-  if(!u){ toast("Usuario no encontrado"); return; }
-  if(!u.clave || v!==u.clave){ toast("Clave incorrecta"); return; }
-  setUser(u); }
-function setUser(u){ currentUser=u; localStorage.setItem("supergestion_user",u.id);
-  document.getElementById("login").style.display="none";
-  aplicarPermisos(); iniciarSesion(); pedirPermisoNotif(); show("inicio"); setTimeout(()=>{ try{ mostrarInstallBar(); }catch(_){} },2500); }
-function mostrarLogin(){ renderLoginRoles(); pintarMarca(); document.getElementById("login").style.display="flex"; }
-async function logout(){ if(confirm("¿Cerrar sesión?")){ await desregistrarPush(); await finalizarSesion(); currentUser=null; localStorage.removeItem("supergestion_user"); mostrarLogin(); } }
+function logout(){ return hpSalir(); }
 /* ---------- REGISTRO DE CONEXIONES (sesiones) ---------- */
 let currentSesionId=null, sesionHeartbeat=null;
 async function iniciarSesion(){ if(!currentUser) return;
@@ -2174,16 +2155,15 @@ function refrescarUsuarioActual(fresh){ if(!currentUser||!fresh||fresh.id!==curr
   const antes=_firmaPerm(currentUser); currentUser={...currentUser,...fresh};
   { const i=(store.usuarios||[]).findIndex(x=>x.id===fresh.id); if(i>=0) store.usuarios[i]={...store.usuarios[i],...fresh}; }
   if(_firmaPerm(currentUser)===antes) return false;
-  if(currentUser.activo===false){ toast("Tu usuario fue desactivado"); currentUser=null; localStorage.removeItem("supergestion_user"); mostrarLogin(); return true; }
-  aplicarPermisos(); if(!puede(currentView)) show("inicio"); else { try{ render(); }catch(_){} }
+  if(currentUser.activo===false){ hpLimpiarDatos(); location.reload(); return true; }
+  hpReiniciarVistaVentas(); aplicarPermisos(); if(!puedeNavegar(currentView)) show("inicio"); else { try{ render(); }catch(_){} }
   toast("🔑 Tus permisos se actualizaron"); return true; }
 let _permPollT=null, _permPollBusy=false;
-async function revisarMisPermisos(){ if(!USE_CLOUD||!currentUser||!sb||_permPollBusy||document.hidden) return; _permPollBusy=true;
-  try{ const {data,error}=await sb.from("usuarios").select("*").eq("id",currentUser.id).limit(1); if(!error&&data&&data[0]) refrescarUsuarioActual(data[0]); }catch(_){} finally{ _permPollBusy=false; } }
+async function revisarMisPermisos(){ return hpRevisarPermisos(); }
 function iniciarVigiaPermisos(){ if(_permPollT) return; _permPollT=setInterval(revisarMisPermisos,20000);
   document.addEventListener("visibilitychange",()=>{ if(!document.hidden) revisarMisPermisos(); }); window.addEventListener("focus",revisarMisPermisos); }
 function aplicarPermisos(){ try{ iniciarVigiaPermisos(); }catch(_){}
-  const any=(arr)=> arr.some(v=>puede(v));
+  const any=(arr)=> arr.some(puedeNavegar);
   const showTab=(name,vis)=>{ const b=document.querySelector('.tab[data-tab="'+name+'"]'); if(b) b.style.display=vis?"":"none"; };
   pintarNav(); showTab("ajustes",puede("ajustes")||(currentUser&&currentUser.es_gerencia)); try{ renderSideNav(); }catch(_){}
   const rb=document.getElementById("rolBadge"); if(rb) rb.textContent=(currentUser?currentUser.nombre:"")+" ⎋";
@@ -2263,7 +2243,7 @@ async function desregistrarPush(){
 function show(view){
   // "rrhh" y "productos" no son secciones propias: muestran el inicio (lanzador)
   if(view==="rrhh" || view==="productos" || view==="supervisores" || view==="finanzas"){ view="inicio"; }
-  if(!puede(view)){ toast("No tienes acceso a esta sección"); view="inicio"; }
+  if(!puedeNavegar(view)){ toast("No tienes acceso a esta sección"); view="inicio"; }
   currentView=view; _nomTipo=(view==="nomger")?"gerencia":"personal";
   document.querySelectorAll("[data-view]").forEach(s=> s.hidden = !(s.dataset.view===view || (view==="nomger" && s.dataset.view==="nomina")));
   { const mn=document.querySelector("main"); if(mn) mn.classList.toggle("fin-wide", view==="deudas"||view==="conciliacionfacturas"); }
@@ -2289,14 +2269,14 @@ function toggleMenuLateral(){ const el=document.getElementById("sideNav"); if(!e
 function filtrarMenuLateral(valor){ const q=String(valor||"").trim().toLocaleLowerCase("es"); document.querySelectorAll("#sideNav .hp-side-group").forEach(g=>{ g.style.display=!q||String(g.dataset.search||"").includes(q)?"":"none"; }); }
 function gruposNavegacion(){ const g=[]; const t=(l)=>window.t?window.t(l):l;
   g.push({titulo:"", items:[["inicio","🏠",t("Inicio")]]});
-  const add=(titulo,arr)=>{ const items=arr.filter(([v])=>puede(v)).map(([v,ic,l])=>[v,ic,t(l)]); if(items.length) g.push({titulo:t(titulo),items}); };
+  const add=(titulo,arr)=>{ const items=arr.filter(([v])=>puedeNavegar(v)).map(([v,ic,l])=>[v,ic,t(l)]); if(items.length) g.push({titulo:t(titulo),items}); };
   add("Personal y RRHH",TILES_RRHH); add("Supervisores",TILES_SUP); add("Productos y Compras",TILES_PROD); add("Caja y Finanzas",TILES_FIN);
   // Nómina agrupa las demás nóminas en una sub-barra
   const NOM_SUBS=["nominave","liqnom","nomger"]; g.forEach(gr=>{ const padre=gr.items.find(it=>it[0]==="nomina"); if(!padre) return; const subs=gr.items.filter(it=>NOM_SUBS.includes(it[0])); if(!subs.length) return; padre[3]=[["nomina","🧾",t("Nómina quincenal")],...subs]; gr.items=gr.items.filter(it=>!NOM_SUBS.includes(it[0])); });
   if(puede("ajustes")||(currentUser&&currentUser.es_gerencia)) g.push({titulo:"", items:[["ajustes","⚙️",t("Ajustes")]]});
   return g; }
 let _navAbierto={};
-function navIr(v){ if(NAV_ACCIONES[v]){ closeModal(); try{ eval(NAV_ACCIONES[v]); }catch(_){} return; } closeModal(); show(v); }
+function navIr(v){ if(!puedeNavegar(v)) return; if(NAV_ACCIONES[v]){ closeModal(); try{ eval(NAV_ACCIONES[v]); }catch(_){} return; } closeModal(); show(v); }
 function navToggle(v,ev){ if(ev) ev.stopPropagation(); _navAbierto[v]=!_navAbierto[v]; renderSideNav(); }
 function navItemHTML(it,act){ const [v,ic,l,subs]=it; if(!subs) return `<button class="it ${v===act?"on":""}" title="${esc(l)}" aria-label="${esc(l)}" aria-current="${v===act?"page":"false"}" onclick="navIr('${v}')"><span class="ic">${ic}</span><span>${esc(l)}</span></button>`;
   const abierto=_navAbierto[v] || subs.some(x=>x[0]===act); const on=subs.some(x=>x[0]===act);
@@ -2305,7 +2285,7 @@ function navItemHTML(it,act){ const [v,ic,l,subs]=it; if(!subs) return `<button 
 function renderSideNav(){ const el=document.getElementById("sideNav"); if(!el) return; if(!currentUser){ el.innerHTML=""; return; }
   const logo=(ajustes&&ajustes.logo)?ajustes.logo:(typeof LOGO_DEFAULT!=="undefined"?LOGO_DEFAULT:""); const act=currentView, compacto=menuLateralCompacto();
   const nombre=String(currentUser.nombre||"Usuario").trim(), iniciales=nombre.split(/\s+/).slice(0,2).map(x=>x.charAt(0)).join("").toUpperCase()||"U";
-  const rol=currentUser.es_gerencia?"Gerencia":currentUser.es_rrhh?"Recursos humanos":"Usuario";
+  const rol=currentUser.es_master?"Master":currentUser.es_gerencia?"Gerencia":currentUser.es_rrhh?"Recursos humanos":"Usuario";
   const grupos=gruposNavegacion();
   el.classList.toggle("is-compact",compacto);
   el.innerHTML=`<div class="hp-side-head"><div class="brand"><img src="${logo}" alt=""><div class="brand-copy"><b>${esc(ajustes.nombre||"Hipposupermarket")}</b><small>v${APP_VERSION}<span id="modeDotSide" class="hp-dot ${USE_CLOUD?(navigator.onLine!==false?"on":"off"):"local"}" style="width:8px;height:8px" title="${USE_CLOUD?"Compartido":"Modo local"}"></span></small></div></div><button class="hp-side-toggle" type="button" onclick="toggleMenuLateral()" aria-expanded="${!compacto}" aria-label="${compacto?"Fijar menú expandido":"Contraer menú"}" title="${compacto?"Fijar menú expandido":"Contraer menú"}">${hpIco(compacto?"chevron-right":"chevron-left")}</button></div>
@@ -2345,7 +2325,9 @@ function renderInicioHero(){ const h=document.getElementById("inicioHero"); cons
    Gerencia ve todo. Los demás ven solo las áreas que gerencia les permita (permisos metricas_*). */
 function puedeMetricas(sec){ return !!(currentUser && (currentUser.es_gerencia || (sec==="rrhh"&&currentUser.es_rrhh) || (currentUser.permisos||[]).includes("metricas_"+sec))); }
 function metPeriodo(){ const hoyF=hoy(); const mes=hoyF.slice(0,7); return {hoyF, mes, prev:mesAnteriorYM(mes)}; }
-function metChip(ic,label,val,sub,go,tono){ const bg={ok:"#dcfce7",warn:"#fef3c7",bad:"#ffe4e6",info:"#e0f2fe",neutral:"#eef2f7"}[tono||"neutral"];
+function metChip(ic,label,val,sub,go,tono){ const destino=/^show\('([a-z_]+)'\)$/.exec(go);
+  if(destino && !hpModuloActivo(destino[1])) return "";
+  const bg={ok:"#dcfce7",warn:"#fef3c7",bad:"#ffe4e6",info:"#e0f2fe",neutral:"#eef2f7"}[tono||"neutral"];
   return `<div class="met-chip" ${go?`onclick="${go.replace(/"/g,"&quot;")}"`:""}><div class="ic" style="background:${bg}">${ic}</div><div class="min-w-0"><p class="l">${label}</p><p class="v truncate">${val}</p>${sub?`<p class="s truncate">${sub}</p>`:""}</div></div>`; }
 function metPanel(id, titulo, chips, extra){ return `<div class="met-panel"><div class="flex items-center justify-between mb-2"><p class="text-xs font-bold text-slate-600">📊 ${titulo}</p><span class="text-[10px] text-slate-400">${MES_NOMBRES[Number(metPeriodo().mes.slice(5,7))-1]} ${metPeriodo().mes.slice(0,4)}</span></div><div class="met-grid">${chips.join("")}</div>${extra||""}</div>`; }
 function metDelta(cur,prev,goodUp){ if(!prev) return ""; const pct=(cur-prev)/Math.abs(prev)*100; const up=pct>=0; const bueno=goodUp?up:!up; return `<span class="${bueno?'text-emerald-600':'text-rose-600'} font-bold">${up?"↑":"↓"} ${Math.abs(pct).toFixed(0)}% vs mes ant.</span>`; }
@@ -2431,7 +2413,7 @@ function renderMetricasSecciones(){ const put=(id,sec,fn,idHead)=>{ const el=doc
   put("metRRHH","rrhh",metricasRRHH,"hRRHH"); put("metSup","sup",metricasSup,"hSup"); put("metProd","prod",metricasProd,"hProd"); put("metFin","fin",metricasFin,"hFin"); }
 function renderTiles(){
   const ACC={gastos:"openGastos()"}; // tiles que abren una acción en vez de navegar a una vista
-  const t=(arr)=>arr.filter(([v])=>puede(v)).map(([v,ic,l])=>`<button onclick="${ACC[v]||("show('"+v+"')")}" class="bg-white rounded-2xl p-3 shadow-sm flex flex-col items-center gap-1 active:scale-95 transition"><span class="text-2xl">${ic}</span><span class="text-[11px] font-semibold text-slate-600">${window.t?window.t(l):l}</span></button>`).join("");
+  const t=(arr)=>arr.filter(([v])=>puedeNavegar(v)).map(([v,ic,l])=>`<button onclick="${ACC[v]||("show('"+v+"')")}" class="bg-white rounded-2xl p-3 shadow-sm flex flex-col items-center gap-1 active:scale-95 transition"><span class="text-2xl">${ic}</span><span class="text-[11px] font-semibold text-slate-600">${window.t?window.t(l):l}</span></button>`).join("");
   const grp=(idTiles,idHead,arr)=>{
     const contenido=t(arr);
     const g=document.getElementById(idTiles);
@@ -2712,8 +2694,8 @@ function openReporteEmpleado(nombre){
 /* ===================== CANDIDATOS · BOLSA DE EMPLEO ===================== */
 const CAND_ESTADOS=["Nuevo","Revisado","Contactado","Entrevista","Contratado","Descartado"];
 function candEstadoColor(e){ return e==="Contratado"?"bg-emerald-100 text-emerald-700": e==="Descartado"?"bg-slate-200 text-slate-500": e==="Entrevista"?"bg-indigo-100 text-indigo-700": e==="Contactado"?"bg-sky-100 text-sky-700": e==="Revisado"?"bg-amber-100 text-amber-700":"bg-red-100 text-red-700"; }
-function linkEmpleo(){ return location.origin+location.pathname+"#empleo"; }
-function copiarLinkEmpleo(){ const url=linkEmpleo(); if(navigator.clipboard&&navigator.clipboard.writeText){ navigator.clipboard.writeText(url).then(()=>toast("Enlace copiado: "+url)).catch(()=>toast(url)); } else { toast(url); } }
+function linkEmpleo(){ return hpEnlacePublico("empleo"); }
+function copiarLinkEmpleo(){ if(hpEsDemo) return hpAbrirPortalDemo("candidatos"); const url=linkEmpleo(); if(navigator.clipboard&&navigator.clipboard.writeText){ navigator.clipboard.writeText(url).then(()=>toast("Enlace copiado: "+url)).catch(()=>toast(url)); } else { toast(url); } }
 function renderCandidatos(){ if(!puede("candidatos")){ return; }
   const cont=document.getElementById("listaCandidatos"); if(!cont) return;
   const q=(document.getElementById("candBuscar")?.value||"").trim().toLowerCase();
@@ -3231,7 +3213,7 @@ async function enviarCandidatura(){
   const row={ ...req, modalidad:g("pe_modalidad").value, empezar:_peEmpezar, carnet:g("pe_carnet").checked, vehiculo:g("pe_vehiculo").checked, sobre_ti:g("pe_sobreti").value.trim(),
     cv_nombre:_peCV?_peCV.nombre:"", cv_tipo:_peCV?_peCV.tipo:"", cv_data:_peCV?_peCV.data:"", estado:"Nuevo", asignado_a:"", notas:"" };
   const btn=document.querySelector('#pe_form button[onclick="enviarCandidatura()"]'); if(btn){ btn.disabled=true; btn.textContent="Enviando…"; }
-  try{ await db.insert("candidatos",row); g("pe_form").style.display="none"; document.getElementById("pe_ok").style.display="block"; window.scrollTo(0,0); }
+  try{ await hpEnviarPublico("candidatos",row); g("pe_form").style.display="none"; document.getElementById("pe_ok").style.display="block"; window.scrollTo(0,0); }
   catch(e){ peMsg("No se pudo enviar ("+e.message+"). Revisa tu conexión e inténtalo de nuevo.",false); if(btn){ btn.disabled=false; btn.textContent="✈️ Enviar candidatura"; } }
 }
 function resetCandidaturaForm(){ ["pe_nombre","pe_cedula","pe_telefono","pe_correo","pe_poblacion","pe_sobreti"].forEach(id=>{ const e=document.getElementById(id); if(e) e.value=""; });
@@ -4841,7 +4823,7 @@ function tiempoRel(ts){ const s=Math.floor((Date.now()-ts)/1000); if(s<10) retur
 function pintarUltSync(){ const el=document.getElementById("ultSync"); if(!el) return; el.textContent="Última sincronización: "+tiempoRel(ultimaSyncTs); const fresco=(Date.now()-ultimaSyncTs)<120000; el.className="text-[11px] text-center mt-1 "+(fresco?"text-emerald-600":"text-amber-600"); }
 /* Luz de estado en el encabezado: verde = compartido y en línea · ámbar = sin internet (se sincroniza al volver) · gris = modo local */
 function pintarModeDot(){ const online=navigator.onLine!==false; const st=USE_CLOUD?(online?"on":"off"):"local"; const ds=document.getElementById("modeDotSide"); if(ds) ds.className="hp-dot "+st; const d=document.getElementById("modeBadge"); if(!d) return;
-  d.className="hp-dot "+st; d.title=USE_CLOUD?(online?"Compartido · en línea":"Sin internet: los cambios se guardan aquí y se sincronizan al volver la conexión"):"Modo local (solo este dispositivo)"; }
+  d.className="hp-dot "+st; d.title=USE_CLOUD?(online?"Compartido · en línea":"Sin internet. Conéctate para guardar cambios."):"Sin conexión a Supabase"; }
 window.addEventListener("online",()=>{ pintarModeDot(); }); window.addEventListener("offline",()=>{ pintarModeDot(); });
 setInterval(pintarUltSync, 20000);
 
@@ -5056,7 +5038,7 @@ async function confirmarPdfSistema(){ const d=_pdfSis; if(!d) return; _pdfSis=nu
     for(let i=0;i<filasNuevas.length;i+=LOTE){ const r=await _guardarLote(filasNuevas.slice(i,i+LOTE),"insert"); nOk+=r.ok; err+=r.err; if(r.primer&&!primer) primer=r.primer; hechos+=Math.min(LOTE,filasNuevas.length-i); setMsg(`Cargando… ${hechos.toLocaleString("es-VE")} de ${total.toLocaleString("es-VE")}`); }
     for(let i=0;i<filasCambio.length;i+=LOTE){ const r=await _guardarLote(filasCambio.slice(i,i+LOTE),"upsert"); cOk+=r.ok; err+=r.err; if(r.primer&&!primer) primer=r.primer; hechos+=Math.min(LOTE,filasCambio.length-i); setMsg(`Cargando… ${hechos.toLocaleString("es-VE")} de ${total.toLocaleString("es-VE")}`); }
   }catch(e){ err++; primer=primer||e.message; }
-  if(!USE_CLOUD){ try{ lsSave(); }catch(e){ err++; primer=primer||"No cabe en la memoria local del navegador ("+e.message+")"; } } _dlCache={emp:-1,prov:-1,prod:-1}; _abcCache=null; hideLoader();
+  _dlCache={emp:-1,prov:-1,prod:-1}; _abcCache=null; hideLoader();
   const partes=[]; if(nOk) partes.push("✅ "+nOk.toLocaleString("es-VE")+" productos nuevos"); if(cOk) partes.push("✏️ "+cOk.toLocaleString("es-VE")+" actualizados"); if(err) partes.push("❌ "+err+" con error"+(primer?": "+primer:""));
   if(_sinCamposSis) partes.push("(la base no tiene las columnas de existencia del sistema; se guardaron precios y stock)");
   setMsg(partes.join(" · ")||"Sin cambios", err?"text-amber-600":"text-emerald-600"); render(); toast(err?"Carga terminada con errores":"Productos del sistema cargados"); }
@@ -5327,7 +5309,8 @@ function renderCaja(){ const el=document.getElementById("cajaFecha"); if(el&&!el
 
 /* ===================== TESORERÍA ===================== */
 let tesPeriodo="dia";
-function guardarTasa(){ if(!esGerencia()){ toast("Solo gerencia"); return; } const v=Number(document.getElementById("cfgTasa").value)||0; if(v<=0){ toast("Tasa inválida"); return; } setConfig("tipo_cambio",v).then(()=>{ render(); toast("Tasa actualizada"); }); }
+async function guardarTasa(){ if(!esGerencia()){ toast("Solo gerencia"); return; } const v=Number(document.getElementById("cfgTasa").value); if(!Number.isFinite(v)||v<=0){ toast("Tasa inválida"); return; }
+  try{ await hpConfigGuardar("tipo_cambio",v); render(); toast("Tasa actualizada"); }catch(e){ toast("Error: "+e.message); } }
 function renderTesoreria(){ const el=document.getElementById("tesFecha"); if(el&&!el.value) el.value=hoy(); const fecha=el?el.value:hoy();
   const cfg=document.getElementById("cfgTasa"); if(cfg && document.activeElement!==cfg) cfg.value=tipoCambio;
   const bd=document.getElementById("btnTesDia"), bm=document.getElementById("btnTesMes");
@@ -5465,7 +5448,8 @@ async function marcarDescontado(nombre,mes,q,neto,netoUsd){ if(!puede("tesoreria
 async function quitarDescontado(id){ if(!esGerencia()){ toast("Solo gerencia puede quitar la marca"); return; } if(!confirm("¿Quitar la marca de descontado?")) return; try{ await db.remove("faltantes_desc",id); renderFaltanteCajero(); toast("Marca quitada"); }catch(e){ toast("Error: "+e.message); } }
 
 /* ===================== FINANZAS (DEUDAS) ===================== */
-function openDeuda(id){ const d=id?db.list("deudas").find(x=>x.id===id):{};
+function openDeuda(id){ if(!puede("deudas") || (id && !puedeEditarPagos())){ toast("Sin permiso para modificar la deuda"); return; }
+  const d=id?hpRegistroDeuda("deudas",id):{}; if(!d) return;
   openModal(`<h3 class="font-bold text-lg mb-3">${id?"Editar":"Nueva"} deuda</h3><div class="space-y-3">
     <div><label class="text-xs text-slate-500">Proveedor</label><input id="f_proveedor" list="dlProveedores" value="${esc(d.proveedor||"")}" placeholder="Selecciona o escribe" class="w-full px-3 py-2 rounded-xl border border-slate-200"></div>
     <div class="grid grid-cols-2 gap-3">${field("rif","RIF / ID fiscal",d.rif)}${selectField("tipo","Tipo",["Deuda","Nota de crédito"],d.tipo||"Deuda")}</div>
@@ -5475,10 +5459,11 @@ function openDeuda(id){ const d=id?db.list("deudas").find(x=>x.id===id):{};
     <div class="flex gap-2 mt-5"><button onclick="saveDeuda('${id||""}')" class="flex-1 bg-teal-700 text-white font-semibold py-2.5 rounded-xl">Guardar</button>
     ${id?`<button onclick="delDeuda('${id}')" class="px-4 bg-red-100 text-red-700 font-semibold py-2.5 rounded-xl">Eliminar</button>`:""}
     <button onclick="closeModal()" class="px-4 bg-slate-200 font-semibold py-2.5 rounded-xl">Cancelar</button></div>`); }
-async function saveDeuda(id){ if(!puede("deudas")){ toast("Sin acceso"); return; } const r=readForm(["proveedor","rif","tipo","monto","abonado","fecha","status","notas"]); if(!r.proveedor){ toast("Falta el proveedor"); return; } r.monto=Number(r.monto)||0; r.abonado=Number(r.abonado)||0;
+async function saveDeuda(id){ if(!puede("deudas") || (id && !puedeEditarPagos())){ toast("Sin permiso para modificar la deuda"); return; } const r=readForm(["proveedor","rif","tipo","monto","abonado","fecha","status","notas"]); r.proveedor=r.proveedor.trim(); if(!r.proveedor){ toast("Falta el proveedor"); return; } r.monto=Number(r.monto)||0; r.abonado=Number(r.abonado)||0;
+  if(!Number.isFinite(r.monto)||!Number.isFinite(r.abonado)||r.monto<=0||r.abonado<0||r.abonado>r.monto){ toast("Revisa el monto y el abono de la deuda"); return; }
   try{ id?await db.update("deudas",id,r):await db.insert("deudas",r); closeModal(); render(); toast("Guardado"); }catch(e){ toast("Error: "+e.message); } }
-async function delDeuda(id){ if(!esGerencia()){ toast("Solo gerencia elimina"); return; } if(confirm("¿Eliminar?")){ await db.remove("deudas",id); closeModal(); render(); } }
-async function ciclarStatus(id,ev){ ev.stopPropagation(); if(!puede("deudas")){ return; } const d=db.list("deudas").find(x=>x.id===id); const next={ "Pendiente":"Pagado parcial","Pagado parcial":"Pagado total","Pagado total":"Pendiente" }[d.status||"Pendiente"]; await db.update("deudas",id,{status:next}); render(); }
+async function delDeuda(id){ if(!puedeEditarPagos()){ toast("Sin permiso para eliminar la deuda"); return; } if(!confirm("¿Eliminar este registro de deuda?")) return;
+  try{ await db.remove("deudas",id); closeModal(); render(); toast("Registro eliminado"); }catch(e){ toast("Error: "+e.message); } }
 /* ---- Deuda en $ (base): deudas + facturas recibidas − pagos a proveedores ---- */
 function esUSDmon(m){ m=String(m||"").toUpperCase(); return m.includes("US")||m.includes("$")||m.includes("DOL"); }
 /* Pendiente de una factura recibida (monto − abonado), en su propia moneda, nunca negativo */
@@ -5708,6 +5693,7 @@ const FIN_NAV=[
   ["pag","💵","Pago a proveedor","openPagoProv()"],
   ["rep","📈","Reporte de pagos","openReportePagos()"],
   ["deu","➕","Nueva deuda","openDeuda()"],
+  ["his","🕘","Historial de deuda","openHistorialDeuda()"],
   ["cxp","📋","Deudas por proveedor","document.getElementById('listaDeudas').scrollIntoView({behavior:'smooth',block:'center'})"],
   ["imp","📤","Importar Excel","openImportarFinanzas()"],
   ["res","💾","Respaldo (Excel)","exportarRespaldoFinanzas()"]];
@@ -5856,9 +5842,14 @@ function renderDeudas(){ const c=document.getElementById("listaDeudas"); if(!c) 
 
 /* ===================== PAGO A PROVEEDORES (con WhatsApp) ===================== */
 function fmt2(n){ return (Number(n)||0).toLocaleString("es-VE",{maximumFractionDigits:2}); }
-let pagoFacturas=[]; let _pagoProvCargado="", _pagoEditando=false;
+let pagoFacturas=[]; let _pagoProvCargado="", _pagoEditando=false, _guardandoPagoDeuda=false;
 function renderPagoFacturas(){ const c=document.getElementById("pf_list"); if(!c) return;
-  c.innerHTML = pagoFacturas.length? pagoFacturas.map((f,i)=>`<div class="flex items-center justify-between gap-2 bg-white rounded-lg px-2 py-1 text-sm border border-slate-100"><span class="truncate">N° ${esc(f.numero||"—")}${f.fecha?` · <span class="text-slate-400">${esc(f.fecha)}</span>`:""} · ${fmt2(f.monto)}${f.moneda&&f.moneda!=="Bs"?" "+esc(f.moneda):""}${f.fid?' <span class="text-[9px] text-emerald-600">•pend.</span>':""}</span><button type="button" onclick="pagoFacturas.splice(${i},1);renderPagoFacturas();calcPago();renderPfPend()" class="text-red-500 font-bold">✕</button></div>`).join("") : `<p class="text-xs text-slate-400">Sin facturas. Agrega número y monto, o elige un proveedor para cargar sus facturas pendientes.</p>`; }
+  c.innerHTML = pagoFacturas.length? pagoFacturas.map((f,i)=>`<div class="flex flex-wrap items-center justify-between gap-2 bg-white rounded-lg px-2 py-1 text-sm border border-slate-100">
+    <span class="min-w-0 break-words">N° ${esc(f.numero||"—")}${f.fecha?` · <span class="text-slate-500">${esc(f.fecha)}</span>`:""}${f.fid?' · <span class="text-xs text-emerald-700">Vinculada</span>':""}</span>
+    <div class="flex items-center gap-2"><input type="number" min="0" step="any" aria-label="Monto del documento ${esc(f.numero||i+1)}" value="${esc(f.monto??0)}"
+      oninput="pagoFacturas[${i}].monto=Number(this.value);calcPago()" class="w-28 rounded-lg border border-slate-200 px-2 py-1 text-right">
+      <button type="button" aria-label="Quitar documento ${esc(f.numero||i+1)}" onclick="pagoFacturas.splice(${i},1);renderPagoFacturas();calcPago();renderPfPend()" class="text-red-500 font-bold">✕</button></div></div>`).join("") : `<p class="text-xs text-slate-400">Sin facturas. Agrega número y monto, o elige un proveedor para cargar sus facturas pendientes.</p>`;
+}
 function addPagoFactura(){ const num=(document.getElementById("pf_num").value||"").trim(); const monto=Number(document.getElementById("pf_monto").value)||0; if(!num && !monto){ toast("Pon número y/o monto"); return; } pagoFacturas.push({numero:num, monto:monto, fecha:"", moneda:document.getElementById("f_moneda")?.value||"Bs"}); document.getElementById("pf_num").value=""; document.getElementById("pf_monto").value=""; renderPagoFacturas(); calcPago(); }
 function calcPago(){ const el=document.getElementById("pp_total"); if(!el) return; const moneda=document.getElementById("f_moneda")?.value||"Bs"; const tasa=Number(document.getElementById("f_tasa")?.value)||tipoCambio; const nc=Number(document.getElementById("f_nota_credito")?.value)||0;
   const totF=pagoFacturas.reduce((s,f)=>s+(Number(f.monto)||0),0); const tot=Math.max(0,totF-nc); let bs,usd; if(moneda==="USD"){ usd=tot; bs=tot*tasa; } else { bs=tot; usd=tasa>0?tot/tasa:0; }
@@ -5911,9 +5902,9 @@ function notasCreditoProv(nombre,rif){ const nq=String(nombre||"").trim().toLowe
 function ncPend(d){ return Math.max(0,(Number(d.monto)||0)-(Number(d.abonado)||0)); }
 function puedeCabezal(){ return esGerencia()||puedeEditarProv(); }
 function renderEcExtras(){ const box=document.getElementById("ecExtras"); if(!box||!_ecProv) return; const pv=_ecProv.id?provById(_ecProv.id):null; const puedeFin=puede("deudas");
-  const notas=notasCreditoProv(_ecProv.nombre,_ecProv.rif); const pend=notas.filter(d=>d.status!=="Pagado total" && ncPend(d)>0.005); const totNC=pend.reduce((s,d)=>s+ncPend(d),0); const aplicadas=notas.length-pend.length;
+  const puedeCorregir=puedeEditarPagos(); const notas=notasCreditoProv(_ecProv.nombre,_ecProv.rif); const pend=notas.filter(d=>d.status!=="Pagado total" && ncPend(d)>0.005); const totNC=pend.reduce((s,d)=>s+ncPend(d),0); const aplicadas=notas.length-pend.length;
   const ncHtml=`<div class="rounded-2xl border ${totNC>0.005?"border-amber-200 bg-amber-50":"border-slate-200 bg-slate-50"} p-3"><div class="flex items-center justify-between gap-2 mb-1"><p class="text-xs font-bold text-slate-700">🧾 Notas de crédito por cobrar</p><b class="${totNC>0.005?"text-amber-700":"text-slate-500"}">${money(totNC)}</b></div>
-    ${pend.length?`<div class="space-y-1 mb-2">${pend.map(d=>`<div class="flex items-center justify-between gap-2 text-xs bg-white rounded-lg px-2 py-1.5"><span class="min-w-0 truncate">${esc(d.fecha||"—")} · <b>${money(ncPend(d))}</b>${(Number(d.abonado)||0)>0?` <span class="text-slate-400">(de ${money(d.monto)})</span>`:""}${d.notas?" · "+esc(d.notas):""}</span>${puedeFin?`<span class="flex gap-1 shrink-0"><button onclick="ncAplicar('${d.id}')" class="text-[10px] font-bold px-2 py-1 rounded-md bg-emerald-600 text-white" title="Marcar como aplicada / cobrada">✓ Aplicada</button><button onclick="closeModal2();openDeuda('${d.id}')" class="text-[10px] font-bold px-2 py-1 rounded-md bg-slate-200 text-slate-700">✎</button></span>`:""}</div>`).join("")}</div>`:`<p class="text-[11px] text-slate-500 mb-2">No hay notas de crédito pendientes por cobrar${aplicadas?" · "+aplicadas+" ya aplicada(s)":""}.</p>`}
+    ${pend.length?`<div class="space-y-1 mb-2">${pend.map(d=>`<div class="flex items-center justify-between gap-2 text-xs bg-white rounded-lg px-2 py-1.5"><span class="min-w-0 truncate">${esc(d.fecha||"—")} · <b>${money(ncPend(d))}</b>${(Number(d.abonado)||0)>0?` <span class="text-slate-400">(de ${money(d.monto)})</span>`:""}${d.notas?" · "+esc(d.notas):""}</span>${puedeCorregir?`<span class="flex gap-1 shrink-0"><button onclick="ncAplicar('${d.id}')" class="text-[10px] font-bold px-2 py-1 rounded-md bg-emerald-600 text-white" title="Marcar como aplicada / cobrada">✓ Aplicada</button><button onclick="closeModal2();openDeuda('${d.id}')" class="text-[10px] font-bold px-2 py-1 rounded-md bg-slate-200 text-slate-700">✎</button></span>`:""}</div>`).join("")}</div>`:`<p class="text-[11px] text-slate-500 mb-2">No hay notas de crédito pendientes por cobrar${aplicadas?" · "+aplicadas+" ya aplicada(s)":""}.</p>`}
     ${puedeFin?`<div class="flex gap-1 items-end"><div class="flex-1"><label class="text-[10px] text-slate-500">Monto ($)</label><input id="nc_monto" type="number" step="any" class="w-full px-2 py-1.5 rounded-lg border border-slate-200 text-xs"></div><div><label class="text-[10px] text-slate-500">Fecha</label><input id="nc_fecha" type="date" value="${hoy()}" class="px-2 py-1.5 rounded-lg border border-slate-200 text-xs"></div><div class="flex-1"><label class="text-[10px] text-slate-500">Motivo / N°</label><input id="nc_notas" placeholder="Ej: devolución, NC 123" class="w-full px-2 py-1.5 rounded-lg border border-slate-200 text-xs"></div><button onclick="ncNueva()" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-amber-600 text-white">➕</button></div>`:""}</div>`;
   const tiene=!!(pv&&pv.cabezal); const costo=Number(pv&&pv.cabezal_costo)||0; const ed=puedeCabezal()&&!!pv;
   const cbHtml=`<div class="rounded-2xl border ${tiene?"border-teal-200 bg-teal-50":"border-slate-200 bg-slate-50"} p-3"><div class="flex items-center justify-between gap-2 mb-1"><p class="text-xs font-bold text-slate-700">🏬 Cabezal (cabecera de góndola)</p><span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${tiene?"bg-teal-600 text-white":"bg-slate-200 text-slate-600"}">${tiene?"Tiene cabezal":"Sin cabezal"}</span></div>
@@ -5923,7 +5914,7 @@ function renderEcExtras(){ const box=document.getElementById("ecExtras"); if(!bo
   box.innerHTML=ncHtml+cbHtml; }
 async function ncNueva(){ if(!puede("deudas")){ toast("Sin acceso"); return; } const m=Number(document.getElementById("nc_monto")?.value)||0; if(m<=0){ toast("Indica el monto de la nota de crédito"); return; }
   try{ await db.insert("deudas",{proveedor:_ecProv.nombre, rif:_ecProv.rif||"", tipo:"Nota de crédito", monto:m, abonado:0, fecha:document.getElementById("nc_fecha")?.value||hoy(), status:"Pendiente", notas:document.getElementById("nc_notas")?.value||""}); toast("Nota de crédito registrada"); renderEcExtras(); try{ render(); }catch(_){} }catch(e){ toast("Error: "+e.message); } }
-async function ncAplicar(id){ if(!puede("deudas")){ toast("Sin acceso"); return; } const d=db.list("deudas").find(x=>x.id===id); if(!d) return; if(!confirm("¿Marcar esta nota de crédito de "+money(ncPend(d))+" como aplicada/cobrada?")) return;
+async function ncAplicar(id){ if(!puedeEditarPagos()){ toast("Sin permiso para editar la deuda"); return; } const d=db.list("deudas").find(x=>x.id===id); if(!d) return; if(!confirm("¿Marcar esta nota de crédito de "+money(ncPend(d))+" como aplicada/cobrada?")) return;
   try{ await db.update("deudas",id,{abonado:Number(d.monto)||0,status:"Pagado total"}); toast("Nota de crédito aplicada"); renderEcExtras(); try{ render(); }catch(_){} }catch(e){ toast("Error: "+e.message); } }
 async function guardarCabezal(){ if(!puedeCabezal()){ toast("Sin permiso"); return; } const pv=_ecProv&&_ecProv.id?provById(_ecProv.id):null; if(!pv) return; const tiene=!!document.getElementById("cb_tiene")?.checked; const costo=Number(document.getElementById("cb_costo")?.value)||0; const notas=document.getElementById("cb_notas")?.value||"";
   try{ await db.update("proveedores",pv.id,{cabezal:tiene,cabezal_costo:costo,cabezal_notas:notas}); toast(tiene?"Cabezal guardado: "+money(costo)+"/mes":"Guardado: sin cabezal"); renderEcExtras(); }catch(e){ toast("Error: "+e.message+" (¿corriste el SQL update41?)"); } }
@@ -5998,7 +5989,8 @@ function exportarHistorialPagosExcel(){ const pv=_hpProv?provById(_hpProv):null;
   const rows=l.map(i=>[i.fecha||"", i.tipo, i.numero, i.monto, i.moneda, +(i.usd||0).toFixed(2), i.banco, i.totalFac!=null?i.totalFac:"", i.saldo!=null?i.saldo:"", i.notas]);
   const ws=hojaPro({titulo:"HISTORIAL DE PAGOS · "+String(pv.nombre).toUpperCase(), subtitulo:subtituloPro((pv.rif?"RIF "+pv.rif+" · ":"")+l.length+" movimiento(s)"+(_hpMes?" · "+_hpMes:"")), headers:["Fecha","Concepto","N° factura","Monto","Moneda","Equiv. $","Banco / forma","Total factura","Saldo factura","Notas"], rows, totales:["","TOTAL","","","",+l.reduce((s,i)=>s+(i.usd||0),0).toFixed(2),"","","",""], formatos:[null,null,null,"#,##0.00",null,"#,##0.00",null,"#,##0.00","#,##0.00",null]});
   libroPro([[ws,"Historial"]],`pagos_${String(pv.nombre).replace(/[^\w]+/g,"_").slice(0,30)}${_hpMes?"_"+_hpMes:""}.xlsx`); toast("Excel descargado"); }
-function openPagoProv(id){ if(!puede("deudas")){ toast("Sin acceso"); return; } const pg=id?db.list("pagos_prov").find(x=>x.id===id):{}; const soloVer=!!id && !puedeEditarPagos(); if(soloVer) setTimeout(()=>{ document.querySelectorAll("#modal input, #modal select, #modal textarea").forEach(el=>{ el.disabled=true; }); const pf=document.getElementById("pf_list"); if(pf) pf.querySelectorAll("button").forEach(b=>b.disabled=true); },40); pagoFacturas = (id&&Array.isArray(pg.facturas))?pg.facturas.map(f=>({...f})):[]; _pagoEditando=!!id; _pagoProvCargado=id?(pg.proveedor_id||(pg.proveedor||"").trim().toLowerCase()||"__ed__"):"";
+function openPagoProv(id){ if(!puede("deudas")){ toast("Sin acceso"); return; } const pg=id?hpRegistroDeuda("pagos_prov",id):{}; if(!pg) return;
+  const soloVer=!!id && !puedeEditarPagos(); pagoFacturas = (id&&Array.isArray(pg.facturas))?pg.facturas.filter(Boolean).map(f=>({...f})):[]; _pagoEditando=!!id; _pagoProvCargado=id?(pg.proveedor_id||(pg.proveedor||"").trim().toLowerCase()||"__ed__"):"";
   const prov = pg.proveedor_id?provById(pg.proveedor_id):null;
   openModal(`<h3 class="font-bold text-lg mb-3">${id?"Editar":"Nuevo"} pago a proveedor</h3><div class="space-y-3">
     <div><label class="text-xs text-slate-500">Proveedor</label><input id="f_pp_prov_txt" list="dlProveedores" value="${esc(prov?prov.nombre:(pg.proveedor||""))}" oninput="resolverPagoProv()" placeholder="🔎 Buscar proveedor…" class="w-full px-3 py-2 rounded-xl border border-slate-200"><input type="hidden" id="f_proveedor_id" value="${esc(pg.proveedor_id||"")}"></div>
@@ -6021,8 +6013,9 @@ function openPagoProv(id){ if(!puede("deudas")){ toast("Sin acceso"); return; } 
     <button onclick="closeModal()" class="px-4 bg-slate-200 font-semibold py-2.5 rounded-xl">Cancelar</button></div>`);
   ["f_nota_credito","f_tasa"].forEach(idf=>{ const el=document.getElementById(idf); if(el) el.addEventListener("input",calcPago); });
   ["f_moneda"].forEach(idf=>{ const el=document.getElementById(idf); if(el) el.addEventListener("change",()=>{ calcPago(); renderPfPend(); }); });
-  renderPagoFacturas(); calcPago(); renderPfPend(); }
-async function savePagoProv(id, enviar){ if(!puede("deudas")){ toast("Sin acceso"); return; } if(id && !puedeEditarPagos()){ toast("No tienes permiso para modificar pagos registrados"); return; }
+  renderPagoFacturas(); calcPago(); renderPfPend();
+  if(soloVer) document.querySelectorAll('#modalContent input, #modalContent select, #modalContent textarea, #pf_list button, #pf_pend button, #modalContent button[onclick="addPagoFactura()"]').forEach(el=>{ el.disabled=true; }); }
+async function savePagoProv(id, enviar){ if(!puede("deudas")){ toast("Sin acceso"); return; } if(id && !puedeEditarPagos()){ toast("No tienes permiso para modificar pagos registrados"); return; } if(_guardandoPagoDeuda) return;
   const provId=document.getElementById("f_proveedor_id").value; const provTxt=(document.getElementById("f_pp_prov_txt").value||"").trim(); if(!provTxt){ toast("Elige el proveedor"); return; } if(!pagoFacturas.length){ toast("Agrega al menos una factura"); return; }
   const prov=provId?provById(provId):null;
   const r=readForm(["rif","fecha_pago","referencia_pago","info_factura","nota_credito","moneda","banco","tasa","notas"]);
@@ -6031,13 +6024,14 @@ async function savePagoProv(id, enviar){ if(!puede("deudas")){ toast("Sin acceso
   r.proveedor_id=provId||""; r.proveedor=prov?prov.nombre:provTxt; if(!r.rif) r.rif=prov?(prov.rif||""):""; r.telefono=prov?(prov.telefono||""):"";
   r.facturas=pagoFacturas.map(f=>({numero:String(f.numero||""), monto:Number(f.monto)||0, fecha:f.fecha||"", fid:f.fid||""}));
   r.total_facturas=r.facturas.reduce((s,f)=>s+f.monto,0); r.total_pagado=Math.max(0,r.total_facturas-r.nota_credito);
-  try{ let newId=id; if(id){ await db.update("pagos_prov",id,r); } else { const row=await db.insert("pagos_prov",r); newId=row.id;
-      // marcar como abonadas las facturas pendientes vinculadas (solo al crear el pago)
-      for(const cf of r.facturas){ if(!cf.fid) continue; const fac=db.list("facturas_rec").find(x=>x.id===cf.fid); if(fac){ const cap=Number(fac.monto)||0; const nuevo=Math.min(cap,(Number(fac.abonado)||0)+(Number(cf.monto)||0)); await db.update("facturas_rec",cf.fid,{abonado:nuevo}); } }
-    } closeModal(); render(); toast("Pago guardado"); if(enviar==='wc') enviarPagoWeChat(newId); else if(enviar) enviarPagoWhatsApp(newId); }catch(e){ toast("Error: "+e.message); } }
-async function delPagoProv(id){ if(!puedeEditarPagos()){ toast("No tienes permiso para eliminar pagos"); return; } if(confirm("¿Eliminar este pago?")){ const pg=db.list("pagos_prov").find(x=>x.id===id);
-    if(pg && pagoLigadoFacturas(pg)){ for(const cf of pg.facturas){ if(!cf||!cf.fid) continue; const fac=db.list("facturas_rec").find(x=>x.id===cf.fid); if(fac){ const nuevo=Math.max(0,(Number(fac.abonado)||0)-(Number(cf.monto)||0)); await db.update("facturas_rec",cf.fid,{abonado:nuevo}); } } }
-    await db.remove("pagos_prov",id); closeModal(); render(); toast("Pago eliminado"); } }
+  if(r.facturas.some(f=>!Number.isFinite(f.monto)||f.monto<0||(f.fid&&f.monto===0))){ toast("Revisa los montos del pago"); return; }
+  _guardandoPagoDeuda=true;
+  try{ let newId=id; if(id){ await db.update("pagos_prov",id,r); } else { newId=(await db.insert("pagos_prov",r)).id; }
+    closeModal(); render(); toast("Pago guardado"); if(enviar==='wc') enviarPagoWeChat(newId); else if(enviar) enviarPagoWhatsApp(newId);
+  }catch(e){ toast("Error: "+e.message); }finally{ _guardandoPagoDeuda=false; } }
+async function delPagoProv(id){ if(!puedeEditarPagos()){ toast("No tienes permiso para eliminar pagos"); return; } if(_guardandoPagoDeuda || !confirm("¿Eliminar este pago y revertir sus abonos vinculados?")) return;
+  _guardandoPagoDeuda=true;
+  try{ await db.remove("pagos_prov",id); closeModal(); render(); toast("Pago eliminado"); }catch(e){ toast("Error: "+e.message); }finally{ _guardandoPagoDeuda=false; } }
 function mensajePago(pg){ const tasa=Number(pg.tasa)||tipoCambio; const tp=Number(pg.total_pagado)||0; let bs,usd; if(pg.moneda==="USD"){ usd=tp; bs=tp*tasa; } else { bs=tp; usd=tasa>0?tp/tasa:0; }
   const nums=(pg.facturas||[]).map(f=>f.numero).filter(Boolean).join(", ");
   let m=`*PAGO A PROVEEDOR — ${ajustes.nombre||"Hipposupermarket"}*\n`;
@@ -6054,8 +6048,8 @@ function mensajePago(pg){ const tasa=Number(pg.tasa)||tipoCambio; const tp=Numbe
   m+=`Tasa del día: ${tasa} Bs/$\n`;
   if(pg.notas) m+=`\nNotas: ${pg.notas}\n`;
   return m; }
-function enviarPagoWhatsApp(id){ const pg=db.list("pagos_prov").find(x=>x.id===id); if(!pg){ toast("No encontrado"); return; } const tel=String(pg.telefono||"").replace(/\D/g,""); const txt=encodeURIComponent(mensajePago(pg)); const url=tel?`https://wa.me/${tel}?text=${txt}`:`https://wa.me/?text=${txt}`; window.open(url,"_blank"); }
-function enviarPagoWeChat(id){ const pg=db.list("pagos_prov").find(x=>x.id===id); if(!pg){ toast("No encontrado"); return; } const msg=mensajePago(pg);
+function enviarPagoWhatsApp(id){ const pg=hpRegistroDeuda("pagos_prov",id); if(!pg){ toast("No encontrado"); return; } const tel=String(pg.telefono||"").replace(/\D/g,""); const txt=encodeURIComponent(mensajePago(pg)); const url=tel?`https://wa.me/${tel}?text=${txt}`:`https://wa.me/?text=${txt}`; window.open(url,"_blank"); }
+function enviarPagoWeChat(id){ const pg=hpRegistroDeuda("pagos_prov",id); if(!pg){ toast("No encontrado"); return; } const msg=mensajePago(pg);
   const ok=()=>{ toast("📋 Mensaje copiado — ábrelo en WeChat y pégalo en el chat del proveedor"); try{ window.open("weixin://","_blank"); }catch(_){} };
   if(navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(msg).then(ok).catch(()=>{ fallbackCopiar(msg); ok(); }); } else { fallbackCopiar(msg); ok(); } }
 let _pagosQ="", _pagosLim=40, _pagosTipo="";
@@ -6109,7 +6103,7 @@ function renderFacturasRecModal(){ const fecha=_frFecha; const todasList=db.list
       <input id="fr_notas" placeholder="Notas (opcional)" class="w-full px-2 py-2 rounded-lg border border-slate-200 text-sm">
       <button onclick="addFacturaRec()" class="w-full bg-teal-700 text-white font-semibold py-2 rounded-lg text-sm">+ Agregar documento</button></div>
     <div class="bg-slate-800 text-white rounded-xl px-3 py-2 mb-2 text-sm flex items-center justify-between"><span>${l.length} documento(s) ${_frTodas?"(todas las fechas)":"el "+fecha}</span><span class="font-bold">${fmt2(T.bs)} Bs${T.usd?" · $"+fmt2(T.usd):""}</span></div>
-    <div class="space-y-1 max-h-64 overflow-y-auto">${l.length?l.map(f=>`<div class="bg-white border border-slate-100 rounded-lg px-2 py-1.5 flex items-center justify-between gap-2 text-sm"><div class="min-w-0"><p class="font-medium truncate">${esc(f.proveedor||"—")} <span class="text-[10px] text-slate-400">${esc(f.tipo||"")}${_frTodas&&f.fecha?" · "+esc(f.fecha):""}</span></p><p class="text-[11px] text-slate-500 truncate">${f.rubro?"🏷 "+esc(rubroNombre(f.rubro))+" · ":""}${f.numero?"N° "+esc(f.numero)+" · ":""}${fmt2(f.monto)} ${esc(f.moneda||"Bs")}${f.notas?" · "+esc(f.notas):""}</p></div>${puedeEditarPagos()?`<span class="flex gap-1 shrink-0"><button onclick="openEditarFacturaRec('${f.id}')" class="text-teal-700 font-bold px-1" title="Editar / corregir">✎</button><button onclick="delFacturaRec('${f.id}')" class="text-red-500 font-bold px-1">✕</button></span>`:""}</div>`).join(""):`<p class="text-xs text-slate-400 text-center py-4">${_frTodas?"No hay facturas cargadas.":"Sin documentos en la fecha. Toca «🗂 Todas» para ver otras fechas."}</p>`}</div>
+    <div class="space-y-1 max-h-64 overflow-y-auto">${l.length?l.map(f=>`<div class="bg-white border border-slate-100 rounded-lg px-2 py-1.5 flex items-center justify-between gap-2 text-sm"><div class="min-w-0"><p class="font-medium truncate">${esc(f.proveedor||"—")} <span class="text-[10px] text-slate-400">${esc(f.tipo||"")}${_frTodas&&f.fecha?" · "+esc(f.fecha):""}</span></p><p class="text-[11px] text-slate-500 truncate">${f.rubro?"🏷 "+esc(rubroNombre(f.rubro))+" · ":""}${f.numero?"N° "+esc(f.numero)+" · ":""}${fmt2(f.monto)} ${esc(f.moneda||"Bs")}${f.notas?" · "+esc(f.notas):""}</p></div>${puedeEditarPagos()?`<span class="flex gap-1 shrink-0"><button onclick="openEditarFacturaRec('${f.id}')" class="text-teal-700 font-bold px-1" title="Editar / corregir">✎</button></span>`:""}${hpHistorialFacturaBoton(f.id)}</div>`).join(""):`<p class="text-xs text-slate-400 text-center py-4">${_frTodas?"No hay facturas cargadas.":"Sin documentos en la fecha. Toca «🗂 Todas» para ver otras fechas."}</p>`}</div>
     <button onclick="closeModal()" class="w-full mt-3 bg-slate-200 font-semibold py-2.5 rounded-xl">Cerrar</button>`); }
 function resolverFrProv(){ const t=document.getElementById("fr_prov_txt"), h=document.getElementById("fr_prov_id"); if(!t||!h) return; const nq=(t.value||"").trim().toLowerCase(); const p=nq?db.list("proveedores").find(x=>(x.nombre||"").trim().toLowerCase()===nq):null; h.value=p?p.id:""; const rif=document.getElementById("fr_rif"); if(p&&rif&&!rif.value) rif.value=p.rif||""; }
 async function addFacturaRec(){ if(!puede("deudas")){ toast("Sin acceso"); return; } const provTxt=(document.getElementById("fr_prov_txt").value||"").trim(); const provId=document.getElementById("fr_prov_id").value; const prov=provId?provById(provId):null;
@@ -6119,7 +6113,10 @@ async function addFacturaRec(){ if(!puede("deudas")){ toast("Sin acceso"); retur
   const rub=document.getElementById("fr_rubro")?.value||""; _frUltRubro=rub; if(rub) r.rubro=rub;
   try{ await db.insert("facturas_rec", r); renderFacturasRecModal(); render(); toast("Documento registrado"); }catch(e){ if(errorColumnaRubro(e)) return; toast("Error: "+e.message); } }
 /* Editar / corregir una factura o nota de entrega (monto, N°, tipo, moneda, abonado, notas) — solo con permiso "pagos_editar" o gerencia */
-function openEditarFacturaRec(id){ if(!puedeEditarPagos()){ toast("No tienes permiso para modificar facturas o abonos"); return; } const f=db.list("facturas_rec").find(x=>x.id===id); if(!f) return; const pagosLig=db.list("pagos_prov").filter(p=>Array.isArray(p.facturas)&&p.facturas.some(x=>x&&x.fid===id));
+let _facturaEnCorreccion=null;
+function openEditarFacturaRec(id){ if(!puedeEditarPagos()){ toast("No tienes permiso para modificar facturas o abonos"); return; }
+  const f=hpRegistroDeuda("facturas_rec",id); if(!f) return; _facturaEnCorreccion=f;
+  const pagosLig=(store.pagos_prov||[]).filter(p=>Array.isArray(p.facturas)&&p.facturas.some(x=>x&&x.fid===id));
   openModal2(`<h3 class="font-bold text-lg mb-1">✎ Editar ${esc(f.tipo||"documento")}</h3><p class="text-xs text-slate-500 mb-3">${esc(f.proveedor||"—")}${f.rif?" · "+esc(f.rif):""}. Corrige montos, número, tipo o el abono acumulado.</p>
     <div class="space-y-3"><div class="grid grid-cols-2 gap-3"><div><label class="text-xs text-slate-500">N° documento</label><input id="ef_numero" value="${esc(f.numero||"")}" class="w-full px-3 py-2 rounded-xl border border-slate-200"></div><div><label class="text-xs text-slate-500">Fecha</label><input id="ef_fecha" type="date" value="${esc(f.fecha||"")}" class="w-full px-3 py-2 rounded-xl border border-slate-200"></div></div>
     <div class="grid grid-cols-2 gap-3"><div><label class="text-xs text-slate-500">Tipo</label><select id="ef_tipo" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white">${["Factura fiscal","Nota de entrega","Factura","Nota de crédito","Otro"].map(t=>`<option ${t===(f.tipo||"Factura")?"selected":""}>${t}</option>`).join("")}${["Factura fiscal","Nota de entrega","Factura","Nota de crédito","Otro"].includes(f.tipo||"Factura")?"":`<option selected>${esc(f.tipo)}</option>`}</select></div><div><label class="text-xs text-slate-500">Moneda</label><select id="ef_moneda" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"><option ${esUSDmon(f.moneda)?"":"selected"}>Bs</option><option ${esUSDmon(f.moneda)?"selected":""}>USD</option></select></div></div>
@@ -6128,11 +6125,30 @@ function openEditarFacturaRec(id){ if(!puedeEditarPagos()){ toast("No tienes per
     <div><label class="text-xs text-slate-500">Notas</label><input id="ef_notas" value="${esc(f.notas||"")}" class="w-full px-3 py-2 rounded-xl border border-slate-200"></div>
     ${pagosLig.length?`<div class="bg-slate-50 rounded-xl p-2 text-[11px] text-slate-600"><b>Pagos vinculados (${pagosLig.length}):</b> ${pagosLig.map(p=>`<button onclick="closeModal2();closeModal();openPagoProv('${p.id}')" class="underline text-teal-700">${esc(p.fecha_pago||"")} · ${fmt2(p.facturas.filter(x=>x.fid===id).reduce((s,x)=>s+(Number(x.monto)||0),0))} ${esc(p.moneda||"")}</button>`).join(" · ")}. Si corriges un pago, el abonado se recalcula desde el pago.</div>`:""}
     <p class="text-[10px] text-amber-700 bg-amber-50 rounded-xl px-3 py-2">El «abonado acumulado» define el saldo pendiente (monto − abonado). Corrígelo solo si hay un error; los abonos normales se registran con «Abonar».</p></div>
-    <div class="flex gap-2 mt-4"><button onclick="saveEditarFacturaRec('${id}')" class="flex-1 bg-teal-700 text-white font-semibold py-2.5 rounded-xl">Guardar cambios</button><button onclick="delFacturaRecDesdeEdicion('${id}')" class="px-4 bg-red-100 text-red-700 font-semibold py-2.5 rounded-xl">Eliminar</button><button onclick="closeModal2()" class="px-4 bg-slate-200 font-semibold py-2.5 rounded-xl">Cancelar</button></div>`); }
-async function saveEditarFacturaRec(id){ if(!puedeEditarPagos()){ toast("Sin permiso"); return; } const v=(k)=>document.getElementById("ef_"+k)?.value; const monto=Number(v("monto"))||0; let ab=Number(v("abonado"))||0; if(ab<0) ab=0; if(ab>monto) ab=monto;
-  try{ await db.update("facturas_rec",id,{numero:String(v("numero")||"").trim(),fecha:v("fecha")||"",tipo:v("tipo")||"Factura",moneda:v("moneda")||"Bs",monto,abonado:ab,notas:v("notas")||"",rubro:v("rubro")||null}); closeModal2(); toast("Documento actualizado"); try{ renderFacturasRecModal(); }catch(_){} try{ renderFacturasProv(); }catch(_){} try{ if(typeof _ecProv!=="undefined"&&_ecProv&&document.getElementById("ecTabla")) renderEstadoCuenta(); }catch(_){} render(); }catch(e){ if(errorColumnaRubro(e)) return; toast("Error: "+e.message); } }
-async function delFacturaRecDesdeEdicion(id){ if(!puedeEditarPagos()){ toast("Sin permiso"); return; } if(!confirm("¿Eliminar este documento? Los pagos vinculados quedan registrados sin factura.")) return; try{ await db.remove("facturas_rec",id); closeModal2(); toast("Documento eliminado"); try{ renderFacturasRecModal(); }catch(_){} try{ renderFacturasProv(); }catch(_){} render(); }catch(e){ toast("Error: "+e.message); } }
-async function delFacturaRec(id){ if(!puedeEditarPagos()){ toast("No tienes permiso para eliminar facturas o notas de entrega"); return; } if(confirm("¿Eliminar este documento?")){ await db.remove("facturas_rec",id); renderFacturasRecModal(); render(); } }
+    <div class="flex gap-2 mt-4"><button onclick="saveEditarFacturaRec('${id}')" class="flex-1 bg-teal-700 text-white font-semibold py-2.5 rounded-xl">Guardar cambios</button><button onclick="delFacturaRec('${id}')" class="px-4 bg-red-100 text-red-700 font-semibold py-2.5 rounded-xl">Eliminar</button><button onclick="closeModal2()" class="px-4 bg-slate-200 font-semibold py-2.5 rounded-xl">Cancelar</button></div>`); }
+function hpRefrescarVistaDeFactura(){
+  if(!document.getElementById("modal").classList.contains("hidden")){
+    if(document.getElementById("fr_prov_txt")) renderFacturasRecModal();
+    else if(document.getElementById("hpFacturasProvBuscar")) renderFacturasProv();
+  }
+  render();
+}
+async function saveEditarFacturaRec(id){
+  if(!puedeEditarPagos() || String(_facturaEnCorreccion?.id)!==String(id)){ toast("Sin permiso"); return; }
+  const v=k=>document.getElementById("ef_"+k).value;
+  const monto=Number(v("monto")), abonado=Number(v("abonado"));
+  if(!Number.isFinite(monto)||!Number.isFinite(abonado)||monto<=0||abonado<0||abonado>monto){ toast("Revisa el monto y el abono de la factura"); return; }
+  try{
+    await db.update("facturas_rec",id,{numero:v("numero").trim(),fecha:v("fecha"),tipo:v("tipo"),moneda:v("moneda"),monto,abonado,notas:v("notas"),rubro:v("rubro")||null},
+      {monto:_facturaEnCorreccion.monto,abonado:_facturaEnCorreccion.abonado});
+    closeModal2(); hpRefrescarVistaDeFactura(); toast("Documento actualizado");
+  }catch(e){ if(!errorColumnaRubro(e)) toast("Error: "+e.message); }
+}
+async function delFacturaRec(id){
+  if(!puedeEditarPagos()){ toast("No tienes permiso para eliminar facturas o notas de entrega"); return; }
+  if(!confirm("¿Eliminar este documento? Los pagos vinculados conservarán su registro.")) return;
+  try{ await db.remove("facturas_rec",id); closeModal2(); hpRefrescarVistaDeFactura(); toast("Documento eliminado"); }catch(e){ toast("Error: "+e.message); }
+}
 
 /* ================= GASTOS (fijos y variables) ================= */
 let _gtFecha=null, _gtTodas=false;
@@ -6144,7 +6160,7 @@ function gastoMontos(g){ const tasa=Number(g.tasa)||tipoCambio; const monto=Numb
 function totalesGastos(l){ let bs=0,usd=0,fijoBs=0,varBs=0; l.forEach(g=>{ const m=gastoMontos(g); bs+=m.bs; usd+=m.usd; if((g.tipo||"")==="Fijo") fijoBs+=m.bs; else varBs+=m.bs; }); return {bs,usd,fijoBs,varBs}; }
 function renderGastosBox(){ const c=document.getElementById("gastosBox"); if(!c) return; const hoyF=hoy(); const l=db.list("gastos").filter(g=>g.fecha===hoyF); if(!l.length){ c.innerHTML=""; return; } const T=totalesGastos(l);
   c.innerHTML=`<div onclick="openGastos()" class="bg-white rounded-2xl p-3 shadow-sm active:bg-slate-50 flex items-center justify-between"><div><p class="text-[11px] text-slate-500">🧾 Gastos de hoy</p><p class="font-bold">${l.length} gasto(s)</p></div><p class="text-sm font-semibold text-slate-700">${fmt2(T.bs)} Bs · $${fmt2(T.usd)}</p></div>`; }
-function openGastos(){ if(!puede("deudas")){ toast("Sin acceso"); return; } _gtFecha=_gtFecha||hoy(); renderGastosModal(); }
+function openGastos(){ if(!puede("gastos")){ toast("Sin acceso"); return; } _gtFecha=_gtFecha||hoy(); renderGastosModal(); }
 function gastoFormUI(){ const mon=(document.getElementById("gx_moneda")?.value||"Bs").toUpperCase(); const forma=(document.getElementById("gx_forma")?.value||"Banco");
   const ba=document.getElementById("gx_bancoWrap"); if(ba) ba.style.display=forma==="Efectivo"?"none":"";
   const ta=document.getElementById("gx_tasaaltWrap"); if(ta) ta.style.display=(mon==="USDT")?"":"none";
@@ -6424,7 +6440,7 @@ function errorColumnaRubro(e){ const m=(e&&e.message)||""; if(!/rubro/i.test(m))
     <pre class="bg-slate-900 text-emerald-300 text-xs rounded-xl p-3 whitespace-pre-wrap select-all">${SQL_RUBRO}</pre>
     <div class="flex gap-2 mt-3"><button onclick="navigator.clipboard&&navigator.clipboard.writeText(SQL_RUBRO);toast('Copiado')" class="flex-1 bg-teal-700 text-white font-semibold py-2.5 rounded-xl">Copiar</button><button onclick="closeModal2()" class="px-4 bg-slate-200 font-semibold py-2.5 rounded-xl">Cerrar</button></div>`);
   return true; }
-async function asignarRubroFac(id,rub){ if(!puede("deudas")){ toast("Sin acceso"); return; }
+async function asignarRubroFac(id,rub){ if(!puedeEditarPagos()){ toast("Sin permiso para editar facturas"); return; }
   try{ await db.update("facturas_rec",id,{rubro:rub||null}); renderFacturasRecView(); render(); toast(rub?"Rubro asignado: "+rubroNombre(rub):"Rubro quitado"); }catch(e){ if(errorColumnaRubro(e)) return; toast("Error: "+e.message); } }
 async function guardarRubros(lista){ RUBROS_FAC=lista; await setConfig("rubros_fac", lista); }
 function openRubros(){ if(!puedeRubros()){ toast("Solo gerencia o perfiles autorizados crean rubros"); return; }
@@ -6468,9 +6484,9 @@ function htmlCorteDeuda(){ const g=esGerencia();
     <span class="flex gap-2"><button onclick="_verArchivoFin=!_verArchivoFin;_dataVer++;render();try{renderFacturasRecView()}catch(_){}" class="font-semibold underline">${_verArchivoFin?"Ocultar archivo":"Ver archivo"}</button>${g?`<button onclick="deshacerReinicioDeuda()" class="font-semibold underline">Deshacer reinicio</button>`:""}</span></div>`; }
 async function reiniciarDeuda(){ if(!esGerencia()){ toast("Solo gerencia puede reiniciar la deuda"); return; }
   if(!confirm("¿Poner la deuda a proveedores en 0?\n\nTodas las facturas recibidas, deudas y pagos a proveedores registrados hasta ahora quedarán ARCHIVADOS: no se borran, pero dejan de contar y de aparecer.\nDesde este momento cargas las deudas de nuevo, de forma manual.")) return;
-  const t=new Date().toISOString(); await setConfig("deuda_corte",t); corteDeuda=t; _verArchivoFin=false; _dataVer++; render(); toast("Deuda reiniciada a 0"); }
+  try{ await hpConfigGuardar("deuda_corte",new Date().toISOString()); _verArchivoFin=false; render(); toast("Deuda reiniciada a 0"); }catch(e){ toast("Error: "+e.message); } }
 async function deshacerReinicioDeuda(){ if(!esGerencia()) return; if(!confirm("¿Deshacer el reinicio? Vuelven a contar todas las facturas, deudas y pagos anteriores.")) return;
-  await setConfig("deuda_corte",""); corteDeuda=""; _verArchivoFin=false; _dataVer++; render(); toast("Reinicio deshecho"); }
+  try{ await hpConfigGuardar("deuda_corte",""); _verArchivoFin=false; render(); toast("Reinicio deshecho"); }catch(e){ toast("Error: "+e.message); } }
 
 /* --- Vista propia de Facturas recibidas (mosaico de Caja y Finanzas) --- */
 function renderFacturasRecView(){ if(!puede("deudas")) return; const c=document.getElementById("listaFacturasRec"); if(!c) return;
@@ -6499,8 +6515,8 @@ function renderFacturasRecView(){ if(!puede("deudas")) return; const c=document.
     return `<div class="bg-white rounded-2xl p-3 shadow-sm flex items-center justify-between gap-2">
       <div class="min-w-0"><p class="font-semibold truncate">${esc(f.proveedor||"—")} <span class="text-[10px] text-slate-400">${esc(f.tipo||"")}${f.fecha?" · "+esc(f.fecha):""}</span></p>
         <p class="text-[11px] text-slate-500 truncate">${f.numero?"N° "+esc(f.numero)+" · ":""}${fmt2(f.monto)} ${esc(f.moneda||"Bs")}${ab?` · abonado ${fmt2(ab)}`:""} · <b class="${pagada?'text-emerald-600':'text-red-600'}">${pagada?"PAGADA ✓":"pend "+fmt2(pend)+" "+esc(f.moneda||"Bs")}</b></p>
-        <select onchange="asignarRubroFac('${f.id}',this.value)" class="mt-1 max-w-full text-[11px] px-1.5 py-1 rounded-lg border ${f.rubro&&rubroById(f.rubro)?'border-indigo-200 bg-indigo-50 text-indigo-700':'border-slate-200 bg-white text-slate-400'}">${optionsRubros(f.rubro||"","🏷 Asignar rubro")}</select></div>
-      <div class="flex items-center gap-1 shrink-0">${pagada?"":`<button onclick="openAbonoFactura('${f.id}')" class="text-[11px] bg-emerald-600 text-white font-semibold px-2 py-1.5 rounded-lg">Abonar</button>`}<button onclick="delFacturaRec('${f.id}')" class="text-red-500 font-bold px-1">✕</button></div></div>`; }).join("")
+        <select onchange="asignarRubroFac('${f.id}',this.value)" ${puedeEditarPagos()?"":"disabled"} class="mt-1 max-w-full text-[11px] px-1.5 py-1 rounded-lg border ${f.rubro&&rubroById(f.rubro)?'border-indigo-200 bg-indigo-50 text-indigo-700':'border-slate-200 bg-white text-slate-400'}">${optionsRubros(f.rubro||"","🏷 Asignar rubro")}</select></div>
+      <div class="flex flex-wrap justify-end items-center gap-1">${hpHistorialFacturaBoton(f.id)}${pagada?"":`<button onclick="openAbonoFactura('${f.id}')" class="text-[11px] bg-emerald-600 text-white font-semibold px-2 py-1.5 rounded-lg">Abonar</button>`}${puedeEditarPagos()?`<button type="button" data-id="${esc(f.id)}" onclick="openEditarFacturaRec(this.dataset.id)" class="rounded-lg bg-teal-50 px-2 py-1.5 text-[11px] font-semibold text-teal-800">Editar</button>`:""}</div></div>`; }).join("")
     + (l.length>400?`<p class="text-[11px] text-amber-600 mt-1">Mostrando 400 de ${l.length}. Usa el buscador.</p>`:"");
 }
 
@@ -6519,14 +6535,14 @@ function renderFacturasProv(){ const q=_fpBuscar.trim().toLowerCase();
       return `<div class="flex items-center justify-between gap-2 px-2 py-1.5 border-b border-slate-100 text-sm">
         <div class="min-w-0"><p class="font-medium truncate">N° ${esc(f.numero||"—")} <span class="text-[10px] text-slate-400">${esc(f.tipo||"")}${f.fecha?" · "+esc(f.fecha):""}</span></p>
           <p class="text-[11px] text-slate-500 truncate">Monto ${fmt2(mon)} ${esc(f.moneda||"Bs")}${ab?` · abonado ${fmt2(ab)}`:""} · <b class="${pagada?'text-emerald-600':'text-red-600'}">${pagada?"PAGADA ✓":"pend "+fmt2(pend)+" "+esc(f.moneda||"Bs")}</b></p></div>
-        ${pagada?"":`<button onclick="openAbonoFactura('${f.id}')" class="text-[11px] bg-emerald-600 text-white font-semibold px-2 py-1.5 rounded-lg shrink-0">Abonar</button>`}${puedeEditarPagos()?`<button onclick="openEditarFacturaRec('${f.id}')" class="text-[11px] bg-slate-200 text-slate-700 font-semibold px-2 py-1.5 rounded-lg shrink-0" title="Editar / corregir abono">✎</button>`:""}</div>`; }).join("");
+        ${pagada?"":`<button onclick="openAbonoFactura('${f.id}')" class="text-[11px] bg-emerald-600 text-white font-semibold px-2 py-1.5 rounded-lg shrink-0">Abonar</button>`}${puedeEditarPagos()?`<button onclick="openEditarFacturaRec('${f.id}')" class="text-[11px] bg-slate-200 text-slate-700 font-semibold px-2 py-1.5 rounded-lg shrink-0" title="Editar / corregir abono">Editar</button>`:""}${hpHistorialFacturaBoton(f.id)}</div>`; }).join("");
     granUsd+=subUsd;
     return `<div class="bg-white rounded-xl shadow-sm mb-2 overflow-hidden">
       <div class="bg-slate-100 px-3 py-2 flex items-center justify-between"><div class="min-w-0"><p class="font-bold text-sm truncate">${esc(g.nombre)}</p>${g.rif?`<p class="text-[10px] text-slate-500">${esc(g.rif)}</p>`:""}</div>
         <div class="text-right shrink-0"><p class="text-[11px] text-slate-500">${items.length} factura(s)</p><p class="text-sm font-bold text-slate-700">${money(subUsd)}</p></div></div>
       ${rows}</div>`; }).join("");
   openModal(`<h3 class="font-bold text-lg mb-1">🧾 Facturas por proveedor</h3><p class="text-xs text-slate-500 mb-2">Facturas recibidas agrupadas por proveedor. Puedes abonar sobre una factura.</p>
-    <input value="${esc(_fpBuscar)}" oninput="_fpBuscar=this.value;renderFacturasProv()" placeholder="🔎 Proveedor, RIF o N° de factura" class="w-full mb-2 px-3 py-2 rounded-xl border border-slate-200 text-sm">
+    <input id="hpFacturasProvBuscar" value="${esc(_fpBuscar)}" oninput="_fpBuscar=this.value;renderFacturasProv()" placeholder="🔎 Proveedor, RIF o N° de factura" class="w-full mb-2 px-3 py-2 rounded-xl border border-slate-200 text-sm">
     <div class="bg-slate-800 text-white rounded-xl px-3 py-2 mb-2 text-sm flex items-center justify-between"><span>${arr.length} proveedor(es) · ${granCount} factura(s)</span><span class="font-bold">Pendiente ${money(granUsd)}</span></div>
     <div class="max-h-[60vh] overflow-y-auto">${body|| `<p class="text-sm text-slate-400 text-center py-6">${q?"Sin coincidencias.":"No hay facturas recibidas cargadas."}</p>`}</div>
     <button onclick="closeModal()" class="w-full mt-3 bg-slate-200 font-semibold py-2.5 rounded-xl">Cerrar</button>`);
@@ -6537,30 +6553,35 @@ function openAbonoFactura(id){ if(!puede("deudas")){ toast("Sin acceso"); return
     <p class="text-xs text-slate-500 mb-2">${esc(f.proveedor||"—")} · N° ${esc(f.numero||"—")}</p>
     <div class="bg-slate-50 rounded-xl p-2 text-xs text-slate-600 mb-3">Monto ${fmt2(mon)} ${esc(f.moneda||"Bs")} · Abonado ${fmt2(ab)} · <b>Pendiente ${fmt2(pend)} ${esc(f.moneda||"Bs")}</b></div>
     <div class="grid grid-cols-2 gap-3 mb-1">
-      <div><label class="text-xs text-slate-500">Monto del abono</label><input id="ab_monto" type="number" min="0" value="${pend?fmt2(pend):""}" class="w-full px-3 py-2 rounded-xl border border-slate-200"></div>
-      <div><label class="text-xs text-slate-500">Moneda</label><select id="ab_moneda" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"><option value="${esc(f.moneda||'Bs')}" selected>${esc(f.moneda||'Bs')}</option><option value="${(f.moneda==='USD')?'Bs':'USD'}">${(f.moneda==='USD')?'Bs':'USD'}</option></select></div></div>
+      <div><label class="text-xs text-slate-500">Monto del abono</label><input id="ab_monto" type="number" min="0" step="any" value="${pend?Number(pend.toFixed(8)):""}" class="w-full px-3 py-2 rounded-xl border border-slate-200"></div>
+      <div><label class="text-xs text-slate-500">Moneda</label><select id="ab_moneda" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"><option selected>${esUSDmon(f.moneda)?"USD":"Bs"}</option><option>${esUSDmon(f.moneda)?"Bs":"USD"}</option></select></div></div>
     <div class="mb-1"><label class="text-xs text-slate-500">Banco / forma de pago</label><select id="ab_banco" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"><option value="">— Sin indicar —</option><option>Efectivo</option>${(typeof BANCOS!=="undefined"?BANCOS:[]).map(b=>`<option>${esc(b)}</option>`).join("")}</select></div>
     <div class="mb-2"><label class="text-xs text-slate-500">Referencia de pago (obligatoria)</label><input id="ab_referencia" class="w-full px-3 py-2 rounded-xl border border-slate-200" placeholder="N° de transferencia / referencia"></div>
     <p class="text-[10px] text-slate-400 mb-3">Si abonas en otra moneda, se convierte con la tasa actual (${tipoCambio||"—"} Bs/$). El abono queda registrado también en «Pagos a proveedores».</p>
     <div class="flex gap-2"><button onclick="saveAbonoFactura('${id}')" class="flex-1 bg-emerald-600 text-white font-semibold py-2.5 rounded-xl">Registrar abono</button>
     ${pend>0?`<button onclick="abonoTotalFactura('${id}')" class="px-4 bg-teal-700 text-white font-semibold py-2.5 rounded-xl">Pagar todo</button>`:""}
     <button onclick="renderFacturasProv()" class="px-4 bg-slate-200 font-semibold py-2.5 rounded-xl">Cancelar</button></div>`); }
-function _abonoEnMonedaFactura(monto, monedaAbono, monedaFactura){ if(monedaAbono===monedaFactura) return monto;
+function _abonoEnMonedaFactura(monto, monedaAbono, monedaFactura){ monedaFactura=esUSDmon(monedaFactura)?"USD":"Bs"; if(monedaAbono===monedaFactura) return monto;
   if(monedaFactura==="USD") return tipoCambio>0? monto/tipoCambio : 0;   // abono en Bs → USD
   return monto*(tipoCambio||0); }                                          // abono en USD → Bs
-async function saveAbonoFactura(id){ if(!puede("deudas")){ toast("Sin acceso"); return; } const f=db.list("facturas_rec").find(x=>x.id===id); if(!f) return;
-  const monto=Number(document.getElementById("ab_monto").value)||0; const moneda=document.getElementById("ab_moneda").value||f.moneda||"Bs";
-  if(monto<=0){ toast("Indica el monto del abono"); return; }
-  const add=_abonoEnMonedaFactura(monto, moneda, f.moneda||"Bs");
-  const cap=Number(f.monto)||0; const nuevoAb=Math.min(cap, (Number(f.abonado)||0)+add); const aplicado=Math.max(0,nuevoAb-(Number(f.abonado)||0)); const banco=document.getElementById("ab_banco")?.value||""; const referencia=String(document.getElementById("ab_referencia")?.value||"").trim();
+async function saveAbonoFactura(id, total=false){ if(!puede("deudas")){ toast("Sin acceso"); return; } if(_guardandoPagoDeuda) return;
+  const f=db.list("facturas_rec").find(x=>x.id===id); if(!f) return;
+  const monto=Number(document.getElementById("ab_monto").value)||0; const moneda=document.getElementById("ab_moneda").value;
+  if(!total && (!Number.isFinite(monto)||monto<=0)){ toast("Indica el monto del abono"); return; }
+  const pendiente=frPend(f); const aplicado=total?pendiente:_abonoEnMonedaFactura(monto,moneda,f.moneda);
+  if(!(aplicado>0)){ toast("Revisa el saldo y la tasa de cambio"); return; }
+  if(aplicado>pendiente+0.00000001){ toast("El abono supera el saldo pendiente"); return; }
+  const banco=document.getElementById("ab_banco")?.value||""; const referencia=String(document.getElementById("ab_referencia")?.value||"").trim();
   if(!referencia){ toast("Indica el número de referencia del pago"); return; }
-  try{ if(aplicado>0.005) await registrarPagoDesdeAbono(f,aplicado,banco,referencia,nuevoAb>=cap-0.005?"Pago completo":"Abono"); await db.update("facturas_rec",id,{abonado:nuevoAb}); render(); toast(nuevoAb>=cap?"Factura pagada por completo":"Abono registrado"); renderFacturasProv(); }catch(e){ toast("Error: "+e.message); } }
+  _guardandoPagoDeuda=true;
+  try{ const completo=pendiente-aplicado<=0.00000001; await registrarPagoDesdeAbono(f,aplicado,banco,referencia,completo?"Pago completo":"Abono");
+    render(); toast(completo?"Factura pagada por completo":"Abono registrado"); renderFacturasProv();
+  }catch(e){ toast("Error: "+e.message); }finally{ _guardandoPagoDeuda=false; } }
 /* Un abono hecho desde Facturas recibidas también se registra como pago (vinculado a la factura) para que aparezca en «Pagos a proveedores» */
 async function registrarPagoDesdeAbono(f,montoFac,banco,referencia,tipo){ const prov=f.proveedor_id?provById(f.proveedor_id):(db.list("proveedores").find(p=>(p.nombre||"").trim().toLowerCase()===String(f.proveedor||"").trim().toLowerCase())||null); const mon=esUSDmon(f.moneda)?"USD":"Bs";
-  await db.insert("pagos_prov",{proveedor_id:prov?prov.id:(f.proveedor_id||""), proveedor:f.proveedor||(prov?prov.nombre:""), rif:f.rif||(prov?prov.rif:"")||"", telefono:prov?(prov.telefono||""):"", fecha_pago:hoy(), referencia_pago:String(referencia||"").trim(), moneda:mon, tasa:tipoCambio||0, banco:banco||"", nota_credito:0, info_factura:f.numero||"", facturas:[{numero:String(f.numero||""),monto:+montoFac.toFixed(2),fecha:f.fecha||"",fid:f.id}], total_facturas:+montoFac.toFixed(2), total_pagado:+montoFac.toFixed(2), notas:(tipo==="Abono"?"Abono":"Pago completo")+" registrado desde Facturas recibidas"}); }
-async function abonoTotalFactura(id){ if(!puede("deudas")){ toast("Sin acceso"); return; } const f=db.list("facturas_rec").find(x=>x.id===id); if(!f) return;
-  const cap=Number(f.monto)||0; const aplicado=Math.max(0,cap-(Number(f.abonado)||0)); const banco=document.getElementById("ab_banco")?.value||""; const referencia=String(document.getElementById("ab_referencia")?.value||"").trim(); if(!referencia){ toast("Indica el número de referencia del pago"); return; }
-  try{ if(aplicado>0.005) await registrarPagoDesdeAbono(f,aplicado,banco,referencia,"Pago completo"); await db.update("facturas_rec",id,{abonado:cap}); render(); toast("Factura pagada por completo"); renderFacturasProv(); }catch(e){ toast("Error: "+e.message); } }
+  montoFac=Number(montoFac.toFixed(8));
+  await db.insert("pagos_prov",{proveedor_id:prov?prov.id:(f.proveedor_id||""), proveedor:f.proveedor||(prov?prov.nombre:""), rif:f.rif||(prov?prov.rif:"")||"", telefono:prov?(prov.telefono||""):"", fecha_pago:hoy(), referencia_pago:String(referencia||"").trim(), moneda:mon, tasa:tipoCambio||0, banco:banco||"", nota_credito:0, info_factura:f.numero||"", facturas:[{numero:String(f.numero||""),monto:montoFac,fecha:f.fecha||"",fid:f.id}], total_facturas:montoFac, total_pagado:montoFac, notas:(tipo==="Abono"?"Abono":"Pago completo")+" registrado desde Facturas recibidas"}); }
+function abonoTotalFactura(id){ return saveAbonoFactura(id,true); }
 /* -------- Conciliación diaria: cuenta facturas vinculadas a movimientos y captura referencias faltantes -------- */
 let _cfFecha=null;
 function proveedorKeyCf(x){ const rif=dupAlfanum(x&&x.rif); if(rif) return "rif:"+rif; if(x&&x.proveedor_id) return "id:"+dupTexto(x.proveedor_id); return "nom:"+dupTexto(x&&(x.proveedor||x.nombre)||""); }
@@ -6583,6 +6604,7 @@ function renderConciliacionFacturas(){ if(!puede("conciliacionfacturas")) return
   resumen.innerHTML=tarjeta(D.pagos.length,"Pagos registrados",_cfFecha)+tarjeta(nFac,"Facturas con movimiento","Facturas únicas vinculadas a pagos del día")+tarjeta(completas,"Pagadas por completo","El saldo se completó en esta fecha")+tarjeta(sinRef,"Sin referencia",sinDetalle?sinDetalle+" pago(s) sin detalle de factura":"Referencia requerida por pago");
   const facturasHtml=D.grupos.length?D.grupos.map(g=>{ const badge=g.estado==="Pagada hoy"?"bg-emerald-100 text-emerald-800":g.estado==="Sin factura vinculada"?"bg-amber-100 text-amber-800":"bg-slate-100 text-slate-600"; return `<div class="bg-white rounded-xl p-3 shadow-sm flex items-start justify-between gap-2"><div class="min-w-0"><p class="text-sm font-semibold truncate">${esc(g.proveedor||"Proveedor sin nombre")} · N° ${esc(g.numero||"—")}</p><p class="text-[11px] text-slate-500">Pago(s) del día: ${fmt2(g.hoy)} ${esc(g.moneda)}${g.fac?" · Pagos registrados hasta la fecha: "+fmt2(g.pagadoHasta)+" / "+fmt2(g.fac.monto):""}</p></div><span class="text-[10px] px-2 py-1 rounded-full font-semibold shrink-0 ${badge}">${esc(g.estado)}</span></div>`; }).join(""):empty("No hay facturas vinculadas a pagos en esta fecha.");
   document.getElementById("cfNuevoPago").hidden=!puede("deudas");
+  document.getElementById("cfGuardarReferencias").hidden=!puedeEditarPagos();
   const bancoEl=document.getElementById("cfBanco");
   const bancoPrevio=bancoEl.value;
   const bancos=[...new Set(D.pagos.map(p=>String(p.banco||"").trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
@@ -6602,7 +6624,7 @@ function renderConciliacionFacturas(){ if(!puede("conciliacionfacturas")) return
       <td data-label="Proveedor"><div class="font-semibold">${esc(proveedor)}${p.rif?`<small class="block font-normal">${esc(p.rif)}</small>`:""}</div></td>
       <td data-label="Banco"><span>${esc(banco||"—")}</span></td>
       <td data-label="Pagado"><span class="desk-amount">${fmt2(p.total_pagado||0)} ${esc(p.moneda||"Bs")}</span></td>
-      <td data-label="Referencia"><input id="${cfRefId(p.id)}" value="${esc(referencia)}" aria-label="Referencia de ${esc(proveedor)}" placeholder="Sin referencia" class="desk-field ${referencia?"":"desk-ref-missing"}"></td>
+      <td data-label="Referencia"><input id="${cfRefId(p.id)}" value="${esc(referencia)}" aria-label="Referencia de ${esc(proveedor)}" placeholder="Sin referencia" ${puedeEditarPagos()?"":"readonly"} class="desk-field ${referencia?"":"desk-ref-missing"}"></td>
       <td data-label="Facturas"><div>${detalle}</div></td></tr>`;
   }).join("");
   body.innerHTML=`<div class="desk-payments"><div class="desk-panel">
@@ -6673,7 +6695,7 @@ function exportarConciliacionFacturas(){
     ],"conciliacion_pagos_"+fecha+".xlsx");
   }catch(e){ toast("Error al generar Excel: "+e.message); }
 }
-async function guardarReferenciasConciliacion(){ if(!puede("conciliacionfacturas")){ toast("Sin acceso"); return; } const D=datosConciliacionPagos(_cfFecha||hoy()); if(!D.pagos.length){ toast("No hay pagos que conciliar en esta fecha"); return; }
+async function guardarReferenciasConciliacion(){ if(!puede("conciliacionfacturas")||!puedeEditarPagos()){ toast("Sin permiso para editar referencias de pago"); return; } const D=datosConciliacionPagos(_cfFecha||hoy()); if(!D.pagos.length){ toast("No hay pagos que conciliar en esta fecha"); return; }
   const cambios=D.pagos.map(p=>({p,ref:String(document.getElementById(cfRefId(p.id))?.value||"").trim()})); const falta=cambios.find(x=>!x.ref); if(falta){ toast("Añade la referencia a cada pago del día");
     for(const id of ["cfBanco","cfEstado","cfBuscar"]) document.getElementById(id).value="";
     filtrarMesaPagos();
@@ -6751,7 +6773,7 @@ function renderAjustesView(){
   const lp=document.getElementById("logoPreview"); if(lp) lp.innerHTML=`<img src="${ajustes.logo||LOGO_DEFAULT}" class="w-full h-full object-contain">`;
   renderUsuarios(); renderAreasAjustes(); renderBancosAjustes(); try{ renderGeoAjustes(); }catch(e){ console.warn(e); }
   const est=document.getElementById("estadoBD"); if(est){ est.className="rounded-2xl p-4 text-sm "+(USE_CLOUD?"bg-emerald-50 text-emerald-800":"bg-amber-50 text-amber-800");
-    est.innerHTML=USE_CLOUD?"☁ <b>Base de datos compartida activa.</b>":"📱 <b>Modo local.</b> Datos solo en este dispositivo. Configura Supabase para compartir (ver guía)."; }
+    est.innerHTML=hpEsDemo?"<b>Demo con datos de ejemplo.</b>":USE_CLOUD?"☁ <b>Base de datos de la empresa activa.</b>":"<b>Sin conexión a Supabase.</b>"; }
 }
 // Cada vista renderiza SOLO su contenido (no reconstruye todas las listas en cada cambio)
 const RENDER_VISTA={
@@ -6763,7 +6785,7 @@ const RENDER_VISTA={
   recepcion:function(){ renderRecepcion(); renderRecepHistory(); }, merma:renderMerma, quiebre:renderQuiebre,
   rotacion:renderRotacion, compras:renderCompras,
   caja:renderCaja, tesoreria:renderTesoreria, conciliacion:renderConciliacion, conciliacionfacturas:renderConciliacionFacturas, solicitudes:renderSolicitudes, deudas:renderDeudas, facturasrec:renderFacturasRecView, conexiones:renderConexiones,
-  ajustes:renderAjustesView
+  facturacion:renderFacturacion, ajustes:renderAjustesView
 };
 function render(){
   pintarUltSync(); pintarMarca(); actualizarDatalists();
@@ -6773,7 +6795,7 @@ function render(){
 }
 
 /* ===================== DATOS / RESPALDO ===================== */
-function exportarJSON(){ const blob=new Blob([JSON.stringify(store,null,2)],{type:"application/json"}); const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="respaldo_supergestion.json"; a.click(); }
+function exportarJSON(){ if(!esGerencia()) return; const blob=new Blob([JSON.stringify({ ...store, _empresa:hpEmpresa.id },null,2)],{type:"application/json"}); const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="respaldo_supergestion.json"; a.click(); }
 /* Respaldo de FINANZAS a Excel (facturas recibidas, deudas y pagos). Re-importable por «Importar Excel». */
 function exportarRespaldoFinanzas(){ if(!puede("deudas")){ toast("Sin acceso"); return; } if(!window.XLSX){ toast("No se pudo cargar el Excel (revisa tu conexión)."); return; }
   const wb=XLSX.utils.book_new();
@@ -6784,27 +6806,28 @@ function exportarRespaldoFinanzas(){ if(!puede("deudas")){ toast("Sin acceso"); 
   const deObjs=(arr,vacio,titulo)=>{ const src=arr.length?arr:[vacio]; const headers=Object.keys(src[0]); return hojaPro({titulo, subtitulo:subtituloPro(arr.length+" registro(s) · re-importable desde «Importar Excel»"), headers, rows:src.map(o=>headers.map(h=>o[h]))}); };
   libroPro([[deObjs(fac,{Fecha:"",Proveedor:"",Total:0},"FACTURAS RECIBIDAS"),"Facturas recibidas"],[deObjs(deu,{Proveedor:"",Monto:0},"DEUDAS"),"Deudas"],[deObjs(pag,{Proveedor:"","Total pagado":0},"PAGOS A PROVEEDORES"),"Pagos"],[deObjs(gas,{Fecha:"",Tipo:"",Monto:0},"GASTOS"),"Gastos"]], "respaldo_finanzas_"+hoy()+".xlsx");
   toast("Respaldo de finanzas descargado ("+fac.length+" facturas, "+deu.length+" deudas, "+pag.length+" pagos, "+gas.length+" gastos)"); }
-async function importarJSON(ev){ const file=ev.target.files[0]; if(!file) return; let data; try{ data=JSON.parse(await file.text()); }catch(e){ toast("El archivo no es un respaldo JSON válido"); ev.target.value=""; return; }
+async function importarJSON(ev){ if(!esGerencia()) return; const file=ev.target.files[0]; if(!file) return; let data; try{ data=JSON.parse(await file.text()); }catch(e){ toast("El archivo no es un respaldo JSON válido"); ev.target.value=""; return; }
   if(USE_CLOUD){
     // Modo nube: el respaldo se FUSIONA — se agregan a Supabase los registros que no existan. Nunca borra ni sobreescribe.
     if(!confirm("Se agregarán a la base compartida los registros del respaldo que NO existan todavía. No se borra ni se sobreescribe nada. ¿Continuar?")){ ev.target.value=""; return; }
+    if((data._empresa && data._empresa!==hpEmpresa.id) || (!data._empresa && hpEmpresa.slug!=="hipposupermarket")){ alert("El respaldo pertenece a otra empresa o no identifica su origen."); ev.target.value=""; return; }
     showLoader("Restaurando respaldo…"); let agregados=0, fallidos=0, omitidosDuplicados=0; const tablas=[]; const errores=[];
-    for(const t of TABLES){ const rows=Array.isArray(data[t])?data[t]:[]; if(!rows.length) continue;
+    for(const t of TABLES){ const rows=(Array.isArray(data[t])?data[t]:[]).filter(r=>r && (!r.empresa_id || r.empresa_id===hpEmpresa.id)).map(({empresa_id,clave,auth_usuario_id,...fila})=>fila); if(!rows.length) continue;
       const existentes=new Set((store[t]||[]).map(r=>r.id)); const vistos=(store[t]||[]).slice(), nuevos=[]; for(const r of rows){ if(!r||!r.id||existentes.has(r.id)) continue; if(duplicadoEn(t,r,vistos)){ omitidosDuplicados++; continue; } nuevos.push(r); vistos.push(r); } if(!nuevos.length) continue; let ok=0;
-      for(let i=0;i<nuevos.length;i+=200){ const lote=nuevos.slice(i,i+200); const {error}=await sb.from(t).upsert(lote,{onConflict:"id",ignoreDuplicates:true});
-        if(!error){ ok+=lote.length; continue; }
+      const restaurar=async lote=>{ if(t!=="pagos_prov"){ const {error}=await sb.from(t).upsert(lote,{onConflict:t==="config"?"empresa_id,id":"id",ignoreDuplicates:true}); return {cantidad:lote.length,error}; }
+        try{ return {cantidad:await hpRpc("hp_restaurar_pagos_deuda",{p_filas:lote})}; }catch(error){ return {error}; } };
+      for(let i=0;i<nuevos.length;i+=200){ const lote=nuevos.slice(i,i+200); const {cantidad,error}=await restaurar(lote);
+        if(!error){ ok+=cantidad; continue; }
         // si el lote falla (p. ej. una columna desconocida), se intenta fila por fila para salvar el resto
-        for(const r of lote){ const {error:e2}=await sb.from(t).upsert(r,{onConflict:"id",ignoreDuplicates:true}); if(e2){ fallidos++; if(errores.length<8) errores.push(t+" · "+(r.id||"")+": "+e2.message); } else ok++; } }
+        for(const r of lote){ const {cantidad,error:e2}=await restaurar([r]); if(e2){ fallidos++; if(errores.length<8) errores.push(t+" · "+(r.id||"")+": "+e2.message); } else ok+=cantidad; } }
       if(ok){ agregados+=ok; tablas.push(t+" ("+ok+")"); } }
     try{ await db.recargar(); }catch(_){}
     hideLoader(); render();
     if(agregados) toast(`Respaldo aplicado: ${agregados} agregado(s)${omitidosDuplicados?" · "+omitidosDuplicados+" duplicado(s) omitido(s)":""}`); else toast(omitidosDuplicados?"Respaldo revisado: se omitieron "+omitidosDuplicados+" duplicados":"No había registros nuevos que agregar");
     if(tablas.length || errores.length) alert((tablas.length?"Agregados por tabla:\n"+tablas.join("\n"):"Sin registros nuevos.")+(fallidos?"\n\nNo se pudieron agregar "+fallidos+" registro(s):\n"+errores.join("\n"):""));
     ev.target.value=""; return; }
-  let omitidosDuplicados=0; TABLES.forEach(t=>{ if(t==="usuarios" && !Array.isArray(data.usuarios)) return; const rows=Array.isArray(data[t])?data[t]:[]; store[t]=filtrarDuplicadosTabla(t,rows); omitidosDuplicados+=rows.length-store[t].length; });
-  if(!db.list("usuarios").length){ await seedUsuarios(); }
-  if(!USE_CLOUD) lsSave(); render(); toast(omitidosDuplicados?"Datos restaurados · "+omitidosDuplicados+" duplicado(s) omitido(s)":"Datos restaurados"); ev.target.value=""; }
-async function borrarTodo(){ if(!confirm("Esto borra los datos de gestión de este dispositivo (los usuarios se conservan). ¿Continuar?")) return; TABLES.filter(t=>t!=="usuarios").forEach(t=>store[t]=[]); if(!USE_CLOUD) lsSave(); render(); toast("Datos borrados"); }
+  ev.target.value="";
+}
 async function cargarDemo(){
   const E=[{nombre:"María Pérez",cedula:"V-12.345.678",cargo:"Cajera",area:"Cajas",salario_base:180,fecha_ingreso:"2024-03-01",telefono:"04121112233",estado:"Activo"},
     {nombre:"Luis Gómez",cedula:"V-15.987.654",cargo:"Supervisor de almacén",area:"Almacén",salario_base:320,fecha_ingreso:"2023-07-15",telefono:"04144445566",estado:"Activo"},
@@ -6835,9 +6858,9 @@ async function cargarDemo(){
 const IMP_ESTADOS={Pendiente:["⏳","bg-amber-100 text-amber-800"],Aprobada:["✅","bg-emerald-100 text-emerald-700"],Rechazada:["✖","bg-rose-100 text-rose-700"],Realizada:["🏁","bg-sky-100 text-sky-800"],Cancelada:["🚫","bg-slate-200 text-slate-600"]};
 function puedeAprobarImp(){ return !!(currentUser && (currentUser.es_gerencia || (currentUser.permisos||[]).includes("impulsaciones_aprobar"))); }
 function normRif(r){ return String(r||"").toUpperCase().replace(/[^A-Z0-9]/g,""); }
-function enlaceImpulso(){ return location.origin+location.pathname+"#impulso"; }
-function copiarEnlaceImpulso(){ const u=enlaceImpulso(); if(navigator.clipboard&&navigator.clipboard.writeText){ navigator.clipboard.writeText(u).then(()=>toast("Enlace copiado: "+u)).catch(()=>prompt("Copia el enlace:",u)); } else prompt("Copia el enlace:",u); }
-function compartirEnlaceImpulsoWA(){ const txt=encodeURIComponent("Hola, para solicitar una impulsación o degustación en "+(ajustes.nombre||"nuestro supermercado")+" llena este formulario: "+enlaceImpulso()); window.open("https://wa.me/?text="+txt,"_blank"); }
+function enlaceImpulso(){ return hpEnlacePublico("impulso"); }
+function copiarEnlaceImpulso(){ if(hpEsDemo) return hpAbrirPortalDemo("impulsaciones"); const u=enlaceImpulso(); if(navigator.clipboard&&navigator.clipboard.writeText){ navigator.clipboard.writeText(u).then(()=>toast("Enlace copiado: "+u)).catch(()=>prompt("Copia el enlace:",u)); } else prompt("Copia el enlace:",u); }
+function compartirEnlaceImpulsoWA(){ if(hpEsDemo) return hpAbrirPortalDemo("impulsaciones"); const txt=encodeURIComponent("Hola, para solicitar una impulsación o degustación en "+(ajustes.nombre||"nuestro supermercado")+" llena este formulario: "+enlaceImpulso()); window.open("https://wa.me/?text="+txt,"_blank"); }
 let _impFiltro="Pendiente";
 function impRango(i){ return (i.hora_inicio||"")+(i.hora_fin?" – "+i.hora_fin:""); }
 function impHoras(i){ const a=hhmmToMin(i.hora_inicio), b=hhmmToMin(i.hora_fin); return (a!=null&&b!=null&&b>a)?+((b-a)/60).toFixed(1):(Number(i.horas)||0); }
@@ -6886,29 +6909,22 @@ function pdfImpulsaciones(){ if(!window.jspdf){ toast("Abre la app publicada par
 function abrirPortalImpulso(vista){ const box=document.getElementById("publicoImpulsoBody"); const wrap=document.getElementById("publicoImpulso"); if(!box||!wrap) return; wrap.style.display="block"; document.getElementById("login").style.display="none"; const nom=ajustes.nombre||"Hipposupermarket"; const logo=(ajustes&&ajustes.logo)||LOGO_DEFAULT; vista=vista||"form";
   box.innerHTML=`<div class="rounded-t-3xl text-white p-6" style="background:linear-gradient(135deg,#0f766e,#0d9488)"><div class="flex items-center gap-3 mb-2"><div class="w-14 h-14 rounded-full bg-white flex items-center justify-center overflow-hidden shrink-0"><img src="${logo}" class="w-full h-full object-contain p-0.5" alt=""></div><div><p class="text-[11px] tracking-widest uppercase font-bold" style="color:#99f6e4">${esc(nom)} · Proveedores</p><h1 class="text-2xl font-extrabold">Impulsaciones y degustaciones</h1></div></div><p class="text-sm" style="color:#ccfbf1">Solicite la fecha y el horario para impulsar o degustar sus productos en nuestra tienda. Gerencia o el supervisor encargado revisará su solicitud y le confirmará por WhatsApp.</p></div>
     <div class="bg-white rounded-b-3xl p-2 shadow-sm mb-4 flex gap-2"><button onclick="abrirPortalImpulso('form')" class="flex-1 text-sm font-semibold py-2 rounded-xl ${vista==="form"?"bg-teal-700 text-white":"bg-slate-100 text-slate-600"}">📝 Nueva solicitud</button><button onclick="abrirPortalImpulso('estado')" class="flex-1 text-sm font-semibold py-2 rounded-xl ${vista==="estado"?"bg-teal-700 text-white":"bg-slate-100 text-slate-600"}">🔎 Consultar estado</button></div>
-    <div class="bg-white rounded-2xl p-5 shadow-sm">${vista==="form"?`<h2 class="text-xl font-bold mb-1">Datos de la solicitud</h2><p class="text-sm text-slate-500 mb-4">Campos con * son obligatorios.</p><div id="pi_form">${impFormHTML({},true)}<p id="pi_msg" class="mt-3"></p><button onclick="enviarImpulsoPublico()" class="w-full mt-4 bg-teal-700 text-white font-bold py-3 rounded-xl text-lg">✈️ Enviar solicitud</button></div><div id="pi_ok" style="display:none" class="text-center py-8"><p class="text-5xl mb-3">✅</p><h3 class="text-xl font-bold mb-1">Solicitud enviada</h3><p class="text-sm text-slate-500">La revisaremos y le confirmaremos por WhatsApp. También puede consultar el estado con su RIF en «Consultar estado».</p><button onclick="abrirPortalImpulso('form')" class="mt-4 bg-slate-200 text-slate-700 font-semibold px-4 py-2 rounded-xl">Enviar otra solicitud</button></div>`
-    :`<h2 class="text-xl font-bold mb-1">Estado de mis solicitudes</h2><p class="text-sm text-slate-500 mb-3">Escriba el RIF con el que envió la solicitud.</p><div class="flex gap-2"><input id="pi_rif_busca" placeholder="J-12345678-9" class="flex-1 px-3 py-2.5 rounded-xl border border-slate-300"><button onclick="consultarImpulsoPublico()" class="bg-teal-700 text-white font-semibold px-4 rounded-xl">Buscar</button></div><div id="pi_estado" class="mt-3 space-y-2"></div>`}</div>
+    <div class="bg-white rounded-2xl p-5 shadow-sm">${vista==="form"?`<h2 class="text-xl font-bold mb-1">Datos de la solicitud</h2><p class="text-sm text-slate-500 mb-4">Campos con * son obligatorios.</p><div id="pi_form">${impFormHTML({},true)}<p id="pi_msg" class="mt-3"></p><button onclick="enviarImpulsoPublico()" class="w-full mt-4 bg-teal-700 text-white font-bold py-3 rounded-xl text-lg">✈️ Enviar solicitud</button></div><div id="pi_ok" style="display:none" class="text-center py-8"><p class="text-5xl mb-3">✅</p><h3 class="text-xl font-bold mb-1">Solicitud enviada</h3><p class="text-sm text-slate-500">La revisaremos y le confirmaremos por WhatsApp. Guarde este código para consultar el estado de su solicitud.</p><p id="pi_codigo" class="break-all px-2 py-3 font-mono text-sm font-bold"></p><button onclick="abrirPortalImpulso('form')" class="mt-4 bg-slate-200 text-slate-700 font-semibold px-4 py-2 rounded-xl">Enviar otra solicitud</button></div>`
+    :`<h2 class="text-xl font-bold mb-1">Estado de mis solicitudes</h2><p class="text-sm text-slate-500 mb-3">Escriba el código que recibió al enviar la solicitud.</p><div class="flex gap-2"><input id="pi_rif_busca" placeholder="Código de solicitud" class="min-w-0 flex-1 px-3 py-2.5 rounded-xl border border-slate-300"><button onclick="consultarImpulsoPublico()" class="bg-teal-700 text-white font-semibold px-4 rounded-xl">Buscar</button></div><div id="pi_estado" class="mt-3 space-y-2"></div>`}</div>
     <p class="text-center text-[11px] text-slate-400 mt-4">${esc(nom)} · Impulsaciones</p>`; window.scrollTo(0,0); }
 async function enviarImpulsoPublico(){ const r=leerImpForm(true); const m=document.getElementById("pi_msg"); if(r.error){ m.textContent=r.error; m.className="mt-3 text-sm font-semibold rounded-xl px-3 py-2 bg-red-50 text-red-700"; return; } const btn=document.querySelector('#pi_form button'); if(btn){ btn.disabled=true; btn.textContent="Enviando…"; }
-  try{ await db.insert("impulsaciones",Object.assign(r,{estado:"Pendiente",origen:"proveedor"})); document.getElementById("pi_form").style.display="none"; document.getElementById("pi_ok").style.display="block"; window.scrollTo(0,0); }catch(e){ m.textContent="No se pudo enviar ("+e.message+"). Revise su conexión e inténtelo de nuevo."; m.className="mt-3 text-sm font-semibold rounded-xl px-3 py-2 bg-red-50 text-red-700"; if(btn){ btn.disabled=false; btn.textContent="✈️ Enviar solicitud"; } } }
-async function consultarImpulsoPublico(){ const rif=normRif(document.getElementById("pi_rif_busca")?.value); const box=document.getElementById("pi_estado"); if(!rif){ box.innerHTML='<p class="text-sm text-red-600">Escriba el RIF.</p>'; return; } try{ await db.recargar(); }catch(_){}
-  const l=db.list("impulsaciones").filter(i=>normRif(i.rif)===rif).sort((a,b)=>String(b.fecha||"").localeCompare(String(a.fecha||"")));
-  box.innerHTML=l.length?l.map(i=>{ const [ic,cl]=IMP_ESTADOS[i.estado||"Pendiente"]||IMP_ESTADOS.Pendiente; return `<div class="border border-slate-200 rounded-xl p-3"><div class="flex items-center justify-between gap-2"><p class="font-semibold text-sm">${esc(i.marca||"")} · ${esc(i.producto||"")}</p><span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${cl}">${ic} ${esc(i.estado||"Pendiente")}</span></div><p class="text-xs text-slate-500">📅 ${esc(i.fecha||"")} · ⏰ ${esc(impRango(i))} · ${esc(i.tipo||"")}</p>${i.estado==="Aprobada"?`<p class="text-xs text-emerald-700 mt-1">✅ Aprobada${i.decidido_por?" por "+esc(i.decidido_por):""}. ${i.respuesta?esc(i.respuesta):"Preséntese en la fecha y horario indicados."}</p>`:i.estado==="Rechazada"?`<p class="text-xs text-rose-600 mt-1">✖ Rechazada${i.respuesta?": "+esc(i.respuesta):""}. Puede enviar una nueva solicitud con otra fecha.</p>`:i.estado==="Pendiente"?`<p class="text-xs text-amber-700 mt-1">⏳ En revisión. Le avisaremos por WhatsApp.</p>`:""}</div>`; }).join(""):'<p class="text-sm text-slate-500">No encontramos solicitudes con ese RIF.</p>'; }
+  try{ const codigo=await hpEnviarPublico("impulsaciones",r); document.getElementById("pi_codigo").textContent=codigo; document.getElementById("pi_form").style.display="none"; document.getElementById("pi_ok").style.display="block"; window.scrollTo(0,0); }catch(e){ m.textContent="No se pudo enviar ("+e.message+"). Revise su conexión e inténtelo de nuevo."; m.className="mt-3 text-sm font-semibold rounded-xl px-3 py-2 bg-red-50 text-red-700"; if(btn){ btn.disabled=false; btn.textContent="✈️ Enviar solicitud"; } } }
+async function consultarImpulsoPublico(){ return hpConsultarSolicitudPublica(); }
 /* ===================== ARRANQUE ===================== */
 function esRutaEmpleo(){ return /^#?empleo/i.test(location.hash||""); }
 function esRutaImpulso(){ return /^#?impulso/i.test(location.hash||""); }
-(async function(){ const av=document.getElementById("appVersion"); if(av) av.textContent="Hipposupermarket · v"+APP_VERSION; cargarConfig(); aplicarIconosApp(); showLoader("Cargando datos…"); await db.init(); aplicarIconosApp();
-  if(!db.list("usuarios").length){ await seedUsuarios(); }
-  purgarFotosVencidas(); setInterval(purgarFotosVencidas, 3600000);
-  // Ruta pública: cualquiera con el enlace #empleo ve solo el formulario "Trabaja con nosotros"
-  if(esRutaEmpleo()){ hideLoader(); abrirFormularioPublico(); return; }
-  if(esRutaImpulso()){ hideLoader(); abrirPortalImpulso(); return; }
-  const savedId=localStorage.getItem("supergestion_user");
-  const u=savedId && db.list("usuarios").find(x=>x.id===savedId && x.activo!==false);
-  if(u){ currentUser=u; aplicarPermisos(); iniciarSesion(); pedirPermisoNotif(); show("inicio"); }
-  else { hideLoader(); mostrarLogin(); }
-})();
-window.addEventListener("hashchange",()=>{ if(esRutaEmpleo()) abrirFormularioPublico(); if(esRutaImpulso()) abrirPortalImpulso(); });
+document.addEventListener("DOMContentLoaded", () => {
+  const av=document.getElementById("appVersion"); if(av) av.textContent="Hipposupermarket · v"+APP_VERSION;
+  showLoader("Conectando…"); hpArrancar();
+  setInterval(()=>{ if(currentUser && esGerencia()) purgarFotosVencidas(); },3600000);
+});
+window.addEventListener("hashchange",()=>location.reload());
+window.addEventListener("pageshow",evento=>{ if(evento.persisted) location.reload(); });
 </script>
 <script>
 /* ===================== v9.0 · CAPA DE DISEÑO MODERNO (temas, iconos SVG, icono de app) =====================
