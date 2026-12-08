@@ -10,12 +10,14 @@ create table hp_pin.credenciales (
   ventana timestamptz not null default now(),
   intentos integer not null default 0
 );
+alter table hp_pin.credenciales enable row level security;
 
 create table hp_pin.sesiones (
   token_hash bytea primary key,
   usuario_id text not null,
   vence timestamptz not null
 );
+alter table hp_pin.sesiones enable row level security;
 create index hp_pin_sesiones_usuario on hp_pin.sesiones(usuario_id);
 create index hp_pin_sesiones_vence on hp_pin.sesiones(vence);
 
@@ -36,6 +38,7 @@ insert into hp_pin.credenciales(usuario_id, pin_hash)
 select id::text, hp_pin.nuevo_hash(btrim(clave::text)) from public.usuarios where nullif(btrim(clave::text), '') is not null;
 
 create table hp_pin.vigencia (singleton boolean primary key default true check (singleton));
+alter table hp_pin.vigencia enable row level security;
 create function hp_pin.activado() returns boolean language sql stable security definer set search_path = ''
 as $$ select exists(select 1 from hp_pin.vigencia) $$;
 
