@@ -154,8 +154,8 @@ function hpSuscribirRealtime() {
 
 function hpRenderLogin() {
   document.getElementById("loginRoles").innerHTML = `
-    <label for="userInput">Correo electrónico</label>
-    <input id="userInput" type="email" autocomplete="username" required class="mb-3">
+    <label for="userInput">Usuario</label>
+    <input id="userInput" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="100" required class="mb-3">
     <label for="pinInput">Contraseña</label>
     <input id="pinInput" type="password" autocomplete="current-password" required>
     <button type="submit" class="mt-4">Entrar</button>`;
@@ -252,21 +252,33 @@ async function hpAbrirSesion(empresaDemoId) {
 
 async function hpLogin() {
   if (hpEsDemo) return;
-  const correo = document.getElementById("userInput").value.trim();
-  const clave = document.getElementById("pinInput").value;
+  const usuario = document.getElementById("userInput").value.trim();
+  const campoContrasena = document.getElementById("pinInput");
+  const contrasena = campoContrasena.value;
   const boton = document.querySelector("#loginRoles button");
-  if (!correo || !clave || hpArrancando) return;
+  if (!usuario || !contrasena || hpArrancando) return;
   hpArrancando = boton.disabled = true;
   try {
     hpInicializarCliente();
-    const { error } = await sb.auth.signInWithPassword({ email: correo, password: clave });
-    if (error) throw new Error("No se pudo iniciar sesión. Revisa el correo y la contraseña.");
+    const { data, error } = await sb.functions.invoke("hp-ingresar", { body: { usuario, contrasena } });
+    if (error) {
+      const estado = error.context?.status;
+      if (estado === 429) throw new Error("Demasiados intentos. Espera unos minutos antes de volver a intentar.");
+      if (estado === 400 || estado === 401) throw new Error("Usuario o contraseña incorrectos.");
+      throw new Error("El acceso no está disponible en este momento. Intenta de nuevo más tarde.");
+    }
+    if (typeof data?.access_token !== "string" || typeof data?.refresh_token !== "string") {
+      throw new Error("No se pudo iniciar la sesión. Intenta de nuevo más tarde.");
+    }
+    const { error: errorSesion } = await sb.auth.setSession({ access_token: data.access_token, refresh_token: data.refresh_token });
+    if (errorSesion) throw new Error("No se pudo iniciar la sesión. Intenta de nuevo más tarde.");
     await hpAbrirSesion();
   } catch (error) {
     hpLimpiarDatos();
     if (sb) await sb.auth.signOut({ scope: "local" }).catch(() => {});
     hpErrorLogin(error);
   } finally {
+    campoContrasena.value = "";
     hpArrancando = boton.disabled = false;
   }
 }
