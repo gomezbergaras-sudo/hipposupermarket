@@ -11,6 +11,6 @@ Esta versión parte de la app publicada con inicio de sesión por usuario y PIN 
 
 ## Activación
 
-Prueba en una copia del proyecto de Supabase y conserva un respaldo reciente. Ejecuta [acceso por PIN](supabase/2026-12-08_acceso_pin.sql) y [historial de deuda](supabase/2026-12-08_historial_deuda_pin.sql) en ese orden. Para una activación conjunta, reúne los cuerpos de los dos archivos en una sola transacción.
+Prueba en una copia del proyecto de Supabase y conserva un respaldo reciente. Ejecuta [acceso por PIN](supabase/2026-12-08_acceso_pin.sql) y [historial de deuda](supabase/2026-12-08_historial_deuda_pin.sql) en ese orden. Puedes reunir los cuerpos de los dos archivos en una sola transacción. La versión anterior puede seguir operando durante esta preparación.
 
-Publica juntos `index.html`, `acceso-pin.js` e `historial-deuda.js` en GitHub Pages. Tras publicarlos, recarga la app y vuelve a entrar con el mismo usuario y PIN. Verifica que una cuenta de Finanzas pueda registrar un pago, que Gerencia pueda corregirlo y que la factura y la bitácora se actualicen.
+Publica juntos `index.html`, `acceso-pin.js` e `historial-deuda.js` en GitHub Pages. Cuando la versión nueva esté disponible, aplica [la activación de los permisos](supabase/2026-12-08_activar_pin.sql). Tras publicarlos, recarga la app y vuelve a entrar con el mismo usuario y PIN. Verifica que una cuenta de Finanzas pueda registrar un pago, que Gerencia pueda corregirlo y que la factura y la bitácora se actualicen.

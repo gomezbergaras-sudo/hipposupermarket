@@ -181,6 +181,8 @@ declare
   pago_previo text := current_setting('hp.pago_en_aplicacion', true);
 begin
   if current_setting('hp.restaurando_pagos', true) = 'si' then return null; end if;
+  -- Durante la publicación, las páginas anteriores todavía aplican el abono desde el navegador.
+  if not hp_pin.activado() and nullif(current_setting('hp.pin_actor', true), '') is null then return null; end if;
   misma_identidad := (antes->>'proveedor_id', antes->>'proveedor', antes->>'rif', antes->>'moneda')
     is not distinct from (despues->>'proveedor_id', despues->>'proveedor', despues->>'rif', despues->>'moneda');
   if misma_identidad and vinculos_antes = vinculos_despues then return null; end if;
@@ -258,5 +260,6 @@ $$;
 
 revoke all on function public.hp_historial_deuda(text,text,text,text,bigint) from public, anon, authenticated;
 grant execute on function public.hp_historial_deuda(text,text,text,text,bigint) to anon, authenticated;
+notify pgrst, 'reload schema';
 
 commit;

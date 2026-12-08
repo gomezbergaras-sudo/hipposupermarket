@@ -35,18 +35,9 @@ alter table public.usuarios alter column clave drop not null;
 insert into hp_pin.credenciales(usuario_id, pin_hash)
 select id::text, hp_pin.nuevo_hash(btrim(clave::text)) from public.usuarios where nullif(btrim(clave::text), '') is not null;
 
--- Conserva los PIN anteriores fuera del alcance de la API, también para poder revertir el despliegue.
-revoke select on public.usuarios from public, anon, authenticated;
-revoke select (clave) on public.usuarios from public, anon, authenticated;
-do $$
-declare campos text;
-begin
-  select string_agg(quote_ident(a.attname), ', ' order by a.attnum) into campos
-  from pg_attribute a where a.attrelid = 'public.usuarios'::regclass and a.attnum > 0 and not a.attisdropped
-    and a.attname in ('id','nombre','activo','es_gerencia','es_supervisor','es_asistente','es_rrhh',
-      'permisos','area','areas','empleado_id','idioma','creado','actualizado');
-  execute format('grant select (%s) on public.usuarios to anon, authenticated',campos);
-end $$;
+create table hp_pin.vigencia (singleton boolean primary key default true check (singleton));
+create function hp_pin.activado() returns boolean language sql stable security definer set search_path = ''
+as $$ select exists(select 1 from hp_pin.vigencia) $$;
 
 create function hp_pin.proteger_clave() returns trigger
 language plpgsql security definer set search_path = ''
@@ -62,7 +53,7 @@ begin
     insert into hp_pin.credenciales(usuario_id, pin_hash) values (new.id::text, hp_pin.nuevo_hash(new.clave::text))
       on conflict (usuario_id) do update set pin_hash = excluded.pin_hash, ventana = now(), intentos = 0;
     delete from hp_pin.sesiones where usuario_id = new.id::text;
-    new.clave := null;
+    if hp_pin.activado() then new.clave := null; end if;
   end if;
   return new;
 end $$;
@@ -121,30 +112,6 @@ as $$ delete from hp_pin.sesiones where p_token ~ '^[a-f0-9]{64}$' and token_has
 
 revoke all on function public.hp_pin_ingresar(text,text), public.hp_pin_sesion(text), public.hp_pin_salir(text) from public, anon, authenticated;
 grant execute on function public.hp_pin_ingresar(text,text), public.hp_pin_sesion(text), public.hp_pin_salir(text) to anon, authenticated;
-
--- El acceso directo se conserva para lectura. Las escrituras de deuda o de roles pasan por la sesión de PIN.
-do $$
-declare tabla text;
-declare campo text;
-begin
-  foreach tabla in array array['usuarios','facturas_rec','deudas','pagos_prov'] loop
-    execute format('revoke insert, update, delete, truncate on public.%I from public, anon, authenticated', tabla);
-    for campo in select a.attname from pg_attribute a
-      where a.attrelid = format('public.%I', tabla)::regclass and a.attnum > 0 and not a.attisdropped
-    loop
-      execute format('revoke insert (%I), update (%I) on public.%I from public, anon, authenticated', campo, campo, tabla);
-    end loop;
-  end loop;
-end $$;
-
-alter table public.config enable row level security;
-revoke truncate on public.config from public, anon, authenticated;
-create policy hp_config_fin_insert on public.config as restrictive for insert to anon, authenticated
-with check (id::text not in ('tipo_cambio','deuda_corte'));
-create policy hp_config_fin_update on public.config as restrictive for update to anon, authenticated
-using (id::text not in ('tipo_cambio','deuda_corte')) with check (id::text not in ('tipo_cambio','deuda_corte'));
-create policy hp_config_fin_delete on public.config as restrictive for delete to anon, authenticated
-using (id::text not in ('tipo_cambio','deuda_corte'));
 
 create function public.hp_pin_escribir(p_token text, p_tabla text, p_accion text, p_id text, p_datos jsonb, p_esperado jsonb default null)
 returns jsonb language plpgsql security definer set search_path = ''
@@ -220,5 +187,6 @@ end $$;
 
 revoke all on function public.hp_pin_escribir(text,text,text,text,jsonb,jsonb) from public, anon, authenticated;
 grant execute on function public.hp_pin_escribir(text,text,text,text,jsonb,jsonb) to anon, authenticated;
+notify pgrst, 'reload schema';
 
 commit;
