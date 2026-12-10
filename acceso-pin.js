@@ -44,17 +44,63 @@ async function hpCerrarSesionPin() {
   finally { hpGuardarSesionPin(null); }
 }
 
-function hpEscrituraPrivada(tabla, id) {
-  return tabla === "usuarios" || FIN_ARCH_T.has(tabla) || (tabla === "config" && ["tipo_cambio", "deuda_corte"].includes(id));
+function hpEsRegistroNominaGerencia(tabla, id, fila) {
+  if (tabla === "personas_gerencia") return true;
+  if (tabla === "config") return String(id).startsWith("nomina_gerencia_tasa_");
+  return tabla === "nomina" && nominaEsGerencia(fila || store.nomina?.find(registro => registro.id === id));
+}
+
+let hpRevisionNominaGerencia = 0;
+
+function hpLimpiarNominaGerenciaPin() {
+  hpRevisionNominaGerencia++;
+  if (!USE_CLOUD) return;
+  store.personas_gerencia = [];
+  for (const tabla of ["nomina", "config"]) {
+    store[tabla] = (store[tabla] || []).filter(fila => !hpEsRegistroNominaGerencia(tabla, fila.id, fila));
+  }
+  if (currentView === "nomger") {
+    for (const id of ["listaNomina", "nomGerencia", "contadorNom"]) document.getElementById(id)?.replaceChildren();
+    closeModal();
+    closeModal2();
+  }
+}
+
+async function hpCargarNominaGerenciaPin() {
+  if (!esGerencia()) return;
+  const token = hpTokenPin;
+  const revision = hpRevisionNominaGerencia;
+  const datos = await hpRpc("hp_pin_leer_nomina_gerencia");
+  if (!esGerencia() || hpTokenPin !== token || hpRevisionNominaGerencia !== revision) return;
+  store.personas_gerencia = datos.personas_gerencia;
+  for (const tabla of ["nomina", "config"]) {
+    const personal = (store[tabla] || []).filter(fila => !hpEsRegistroNominaGerencia(tabla, fila.id, fila));
+    store[tabla] = [...personal, ...datos[tabla]];
+  }
+  _dataVer++;
+}
+
+function hpEscrituraPrivada(tabla, id, fila) {
+  return tabla === "usuarios" || FIN_ARCH_T.has(tabla)
+    || (tabla === "config" && ["tipo_cambio", "deuda_corte"].includes(id))
+    || hpEsRegistroNominaGerencia(tabla, id, fila);
 }
 
 async function hpEscribirRegistro(tabla, accion, id, datos, esperado = null) {
   try {
+    if (hpEsRegistroNominaGerencia(tabla, id, accion === "insertar" || accion === "restaurar" ? datos : null)) {
+      try {
+        const fila = await hpRpc("hp_pin_escribir_nomina_gerencia", { p_tabla: tabla, p_accion: accion, p_id: String(id), p_datos: datos });
+        if (!fila && accion === "editar") throw new Error("El registro ya no está disponible.");
+        return fila;
+      } finally { hpRevisionNominaGerencia++; }
+    }
     return await hpRpc("hp_pin_escribir", { p_tabla: tabla, p_accion: accion, p_id: String(id), p_datos: datos, p_esperado: esperado });
   } catch (error) {
     if (error.code === "23505") throw new Error(mensajeDuplicado(tabla));
     if (error.code === "28000") {
       currentUser = null;
+      hpLimpiarNominaGerenciaPin();
       localStorage.removeItem("supergestion_user");
       closeModal();
       closeModal2();

@@ -820,8 +820,8 @@
   }
 </style>
 
-<script src="./acceso-pin.js?v=9.5"></script>
-<script src="./historial-deuda.js?v=9.5"></script>
+<script src="./acceso-pin.js?v=9.7"></script>
+<script src="./historial-deuda.js?v=9.6"></script>
 </head>
 
 <body class="bg-slate-100 text-slate-800 antialiased">
@@ -1550,7 +1550,7 @@ let retardoTol=0;   // minutos de tolerancia antes de descontar por retardo
 let retardoBsMin=0; // Bs a descontar por cada minuto tarde pasada la tolerancia
 let verMonedaCfg="$"; // moneda de visualización compartida: "$" (base) o "Bs" (convierte con la tasa)
 let idiomaCfg="es"; // idioma de la interfaz: "es" español o "zh" chino tradicional (lo gestiona gerencia)
-const APP_VERSION="9.5"; // Historial de deuda con el acceso por PIN.
+const APP_VERSION="9.7";
 // Días mínimos de vida útil restante para ACEPTAR un producto en recepción (por categoría).
 // Basado en práctica común de retail (más vida restante en perecederos) e incluye tus ejemplos (pan 5, leche 15). Ajustables.
 const MIN_VENC={ "Panadería":5, "Lácteos":15, "Carnes":7, "Charcutería":7, "Frutas y verduras":5, "Bebidas":30, "Abarrotes":60, "Otros":15, "Limpieza":0 };
@@ -1637,16 +1637,23 @@ const db = {
       _dlCache={emp:-1,prov:-1,prod:-1};
     }
     else { const s=lsLoad(); TABLES.forEach(t=> store[t]=s[t]||[]); }
+    if(USE_CLOUD && esGerencia()) await hpCargarNominaGerenciaPin();
     cargarConfigCompartida(); marcarSync(); try{ if(currentUser){ const u=(store.usuarios||[]).find(x=>x.id===currentUser.id); if(u) refrescarUsuarioActual(u); } }catch(_){}
   },
-  list(t){ const a=store[t]||[]; if(!FIN_ARCH_T.has(t) || !corteDeuda || _verArchivoFin) return a;
+  list(t){
+    const filas=store[t]||[];
+    if(!esGerencia()){
+      if(t==="personas_gerencia") return [];
+      if(t==="nomina" || t==="config") return filas.filter(f=>!hpEsRegistroNominaGerencia(t,f.id,f));
+    }
+    const a=filas; if(!FIN_ARCH_T.has(t) || !corteDeuda || _verArchivoFin) return a;
     const c=_finActCache[t]; if(c && c.src===a && c.len===a.length && c.ver===_dataVer && c.corte===corteDeuda) return c.out;
     const corte=Date.parse(corteDeuda); const out=Number.isNaN(corte)?a:a.filter(r=>Date.parse(r.creado)>=corte); _finActCache[t]={src:a,len:a.length,ver:_dataVer,corte:corteDeuda,out}; return out; },
   async insert(t,row){
     if(duplicadoExistente(t,row)) throw new Error(mensajeDuplicado(t));
     row.id=row.id||uid(); row.creado=row.creado||new Date().toISOString();
     let guardado=row;
-    if(USE_CLOUD && hpEscrituraPrivada(t,row.id)){
+    if(USE_CLOUD && hpEscrituraPrivada(t,row.id,row)){
       guardado=await hpEscribirRegistro(t,"insertar",row.id,row);
     } else if(USE_CLOUD){
       const {data,error}=await sb.from(t).insert(row).select();
@@ -1662,7 +1669,7 @@ const db = {
   },
   async update(t,id,patch,esperado=null){
     const actual=(store[t]||[]).find(r=>r.id===id)||{id}; const candidato={...actual,...patch,id};
-    if(duplicadoExistente(t,candidato,id)) throw new Error(mensajeDuplicado(t));
+    if(duplicadoExistente(t,candidato,id) && (t!=="facturas_rec" || claveNaturalDuplicado(t,actual)!==claveNaturalDuplicado(t,candidato))) throw new Error(mensajeDuplicado(t));
     let guardado=candidato;
     if(USE_CLOUD && hpEscrituraPrivada(t,id)){
       guardado=await hpEscribirRegistro(t,"editar",id,patch,esperado);
@@ -1681,6 +1688,7 @@ const db = {
     let anterior=null;
     if(USE_CLOUD && hpEscrituraPrivada(t,id)){
       anterior=await hpEscribirRegistro(t,"borrar",id,{});
+      if(!anterior) throw new Error("El registro ya no está disponible.");
     } else if(USE_CLOUD){
       const {error}=await sb.from(t).delete().eq("id",id);
       if(error) throw error;
@@ -1813,7 +1821,7 @@ function usdToBs(usd){ return (Number(usd)||0)*tipoCambio; }
 function fmtBs(n){ return (Number(n)||0).toLocaleString("es-VE",{maximumFractionDigits:2})+" Bs"; }
 function fmtUsd(n){ return "$"+(Number(n)||0).toLocaleString("es-VE",{maximumFractionDigits:2}); }
 /* ---------- GESTIÓN DE USUARIOS (solo gerencia) ---------- */
-function openUsuario(id){ const u=id?db.list("usuarios").find(x=>x.id===id):{permisos:[],activo:true};
+function openUsuario(id){ if(!esGerencia()) return; const u=id?db.list("usuarios").find(x=>x.id===id):{permisos:[],activo:true};
   const set=new Set(u.permisos||[]);
   openModal(`<h3 class="font-bold text-lg mb-3">${id?"Editar":"Nuevo"} usuario</h3><div class="space-y-3">
     ${field("nombre","Nombre del usuario",u.nombre)}
@@ -1826,7 +1834,7 @@ function openUsuario(id){ const u=id?db.list("usuarios").find(x=>x.id===id):{per
     <label class="flex items-center gap-2 text-sm"><input type="checkbox" id="f_es_gerencia" ${u.es_gerencia?"checked":""} onchange="togglePermisosBox()"> <b>Gerencia</b> (acceso total y administra usuarios)</label>
     <label class="flex items-center gap-2 text-sm"><input type="checkbox" id="f_es_supervisor" ${u.es_supervisor?"checked":""}> <b>Supervisor</b> (puede crear/editar tareas y asignaciones)</label>
     <label class="flex items-center gap-2 text-sm"><input type="checkbox" id="f_es_asistente" ${u.es_asistente?"checked":""}> <b>Asistente supervisor</b> (como supervisor, pero sin ver el total del día/mes)</label>
-    <label class="flex items-center gap-2 text-sm"><input type="checkbox" id="f_es_rrhh" ${u.es_rrhh?"checked":""}> <b>Recursos Humanos</b> (acceso a todo Personal y RRHH: fichas, nóminas, sueldos y su modificación, liquidaciones, constancias)</label>
+    <label class="flex items-center gap-2 text-sm"><input type="checkbox" id="f_es_rrhh" ${u.es_rrhh?"checked":""}> <b>Recursos Humanos</b> (administra personal de todas las áreas, salarios, nómina del personal y liquidaciones. La nómina de Gerencia requiere ese perfil.)</label>
     <label class="flex items-center gap-2 text-sm"><input type="checkbox" id="f_activo" ${u.activo!==false?"checked":""}> Usuario activo</label>
     <div id="permisosBox">
       <p class="text-xs font-semibold text-slate-600 mt-2 mb-1">Opciones que puede ver / usar:</p>
@@ -1842,7 +1850,7 @@ function openUsuario(id){ const u=id?db.list("usuarios").find(x=>x.id===id):{per
 }
 function togglePermisosBox(){ const g=document.getElementById("f_es_gerencia").checked; const b=document.getElementById("permisosBox"); if(b) b.style.display=g?"none":"block"; }
 function marcarTodos(v){ OPCIONES.forEach(([o])=>{ const el=document.getElementById("perm_"+o); if(el) el.checked=v; }); }
-async function saveUsuario(id){
+async function saveUsuario(id){ if(!esGerencia()) return;
   const nombre=(document.getElementById("f_nombre").value||"").trim();
   const clave=(document.getElementById("f_clave").value||"").trim();
   const areas=[...document.querySelectorAll(".uarea:checked")].map(el=>el.value);
@@ -1873,7 +1881,7 @@ function renderUsuarios(){ const c=document.getElementById("listaUsuarios"); if(
     return `<div onclick="openUsuario('${u.id}')" class="bg-slate-50 rounded-xl p-3 flex items-center gap-3 active:bg-slate-100">
       <span class="text-xl">${u.es_gerencia?"🧑‍💼":"🧑‍🔧"}</span>
       <div class="flex-1 min-w-0"><p class="font-semibold truncate">${esc(u.nombre)} ${u.activo===false?'<span class="text-[10px] text-slate-400">(inactivo)</span>':''}</p>
-      <p class="text-xs text-slate-500">${u.es_gerencia?"Acceso total":n+" opción"+(n===1?"":"es")+" habilitada"+(n===1?"":"s")}</p></div>
+      <p class="text-xs text-slate-500">${u.es_gerencia?"Acceso total":u.es_rrhh?"Recursos Humanos":n+" opción"+(n===1?"":"es")+" habilitada"+(n===1?"":"s")}</p></div>
       <span class="text-slate-300">›</span></div>`; }).join("");
 }
 function subirLogo(ev){ const f=ev.target.files[0]; if(!f) return; const rd=new FileReader();
@@ -2022,7 +2030,7 @@ const MODULES = {
   facturasrec:{parent:"finanzas",title:"Facturas recibidas",sub:"Caja y Finanzas"},
   conexiones:{parent:"finanzas",title:"Conexiones",sub:"Caja y Finanzas"},
 };
-const TILES_RRHH=[["empleados","👥","Personal"],["nomina","🧾","Nómina"],["nominave","⚖️","Nómina VE"],["liqnom","📋","Nómina liquidación"],["nomger","🏛️","Nómina gerencia"],["bonos","💰","Salarios"],["eval","⭐","Evaluación"],["evalsup","🎖️","Eval. sup."],["asistencia","🕒","Asistencia"],["candidatos","📨","Candidatos"]];
+const TILES_RRHH=[["empleados","👥","Personal"],["nomina","🧾","Nómina"],["nominave","⚖️","Nómina VE"],["liqnom","📋","Nómina liquidación"],["nomger","🏛️","Nómina gerencia"],["bonos","💰","Salarios"],["eval","⭐","Evaluación"],["evalsup","🎖️","Eval. sup."],["asistencia","🕒","Asistencia"],["candidatos","📨","Candidatos"],["diaslibres","📅","Días libres"],["incpersonal","📋","Incidencias de personal"]];
 const TILES_PROD=[["proveedores","🚚","Proveedores"],["inventario","📦","Inventario"],["ordenes","🧾","Órdenes"],["recepcion","📥","Recepción"],["merma","🗑️","Merma"],["quiebre","🚨","Quiebre"],["rotacion","🔥","Rotación/ABC"],["compras","🛒","Compras"]];
 const TILES_SUP=[["piso","🏬","Piso de venta"],["tareas","✅","Tareas"],["asignaciones","⏱️","Asignaciones"],["diaslibres","🗓️","Días libres"],["incpersonal","⏰","Asistencia personal"],["impulsaciones","🎪","Impulsaciones"]];
 const TILES_FIN=[["caja","💵","Caja"],["tesoreria","🏦","Tesorería"],["conciliacion","🟣","Conciliación Cashea"],["conciliacionfacturas","✅","Conciliación de pagos"],["facturasrec","📥","Facturas recibidas"],["solicitudes","📝","Solicitudes a proveedores"],["gastos","🧾","Gastos"],["deudas","📊","Finanzas"],["conexiones","🕓","Conexiones"]];
@@ -2082,7 +2090,7 @@ function pintarIdioma(){
 let currentView="inicio";
 
 /* ---------- USUARIOS Y PERMISOS ---------- */
-const RRHH_VIEWS=["empleados","nomina","bonos","eval","evalsup","asistencia","candidatos","nominave","liqnom","nomger"];
+const RRHH_VIEWS=["empleados","nomina","bonos","eval","evalsup","asistencia","candidatos","nominave","liqnom","diaslibres","incpersonal","nomger"];
 const PROD_VIEWS=["proveedores","inventario","ordenes","recepcion","merma","quiebre","rotacion","compras"];
 const SUP_VIEWS=["piso","tareas","asignaciones","diaslibres","incpersonal","impulsaciones"];
 const FIN_VIEWS=["caja","tesoreria","conciliacion","conciliacionfacturas","facturasrec","solicitudes","deudas","conexiones"];
@@ -2131,7 +2139,7 @@ function setUser(u){ currentUser=u; localStorage.setItem("supergestion_user",u.i
   document.getElementById("login").style.display="none";
   aplicarPermisos(); iniciarSesion(); pedirPermisoNotif(); show("inicio"); setTimeout(()=>{ try{ mostrarInstallBar(); }catch(_){} },2500); }
 function mostrarLogin(){ renderLoginRoles(); pintarMarca(); document.getElementById("login").style.display="flex"; }
-async function logout(){ if(confirm("¿Cerrar sesión?")){ await desregistrarPush(); await finalizarSesion(); try{ await hpCerrarSesionPin(); }catch(e){ console.warn(e.message); } currentUser=null; localStorage.removeItem("supergestion_user"); mostrarLogin(); } }
+async function logout(){ if(confirm("¿Cerrar sesión?")){ await desregistrarPush(); await finalizarSesion(); try{ await hpCerrarSesionPin(); }catch(e){ console.warn(e.message); } currentUser=null; hpLimpiarNominaGerenciaPin(); localStorage.removeItem("supergestion_user"); mostrarLogin(); } }
 /* ---------- REGISTRO DE CONEXIONES (sesiones) ---------- */
 let currentSesionId=null, sesionHeartbeat=null;
 async function iniciarSesion(){ if(!currentUser) return;
@@ -2230,6 +2238,7 @@ function refrescarUsuarioActual(fresh){ if(!currentUser||!fresh||fresh.id!==curr
   const antes=_firmaPerm(currentUser); currentUser={...currentUser,...fresh};
   { const i=(store.usuarios||[]).findIndex(x=>x.id===fresh.id); if(i>=0) store.usuarios[i]={...store.usuarios[i],...fresh}; }
   if(_firmaPerm(currentUser)===antes) return false;
+  if(!esGerencia() || currentUser.activo===false) hpLimpiarNominaGerenciaPin();
   if(currentUser.activo===false){ toast("Tu usuario fue desactivado"); currentUser=null; localStorage.removeItem("supergestion_user"); mostrarLogin(); return true; }
   aplicarPermisos(); if(!puede(currentView)) show("inicio"); else { try{ render(); }catch(_){} }
   toast("🔑 Tus permisos se actualizaron"); return true; }
@@ -2321,6 +2330,7 @@ function show(view){
   if(view==="rrhh" || view==="productos" || view==="supervisores" || view==="finanzas"){ view="inicio"; }
   if(!puede(view)){ toast("No tienes acceso a esta sección"); view="inicio"; }
   currentView=view; _nomTipo=(view==="nomger")?"gerencia":"personal";
+  if(view==="nomger" && USE_CLOUD) hpCargarNominaGerenciaPin().then(()=>{ if(currentView==="nomger" && esGerencia()) renderNomina(); }).catch(e=>toast("No se pudo cargar Nómina de gerencia. "+e.message));
   document.querySelectorAll("[data-view]").forEach(s=> s.hidden = !(s.dataset.view===view || (view==="nomger" && s.dataset.view==="nomina")));
   { const mn=document.querySelector("main"); if(mn) mn.classList.toggle("fin-wide", view==="deudas"||view==="conciliacionfacturas"); }
   try{ renderSideNav(); }catch(_){}
@@ -2361,7 +2371,7 @@ function navItemHTML(it,act){ const [v,ic,l,subs]=it; if(!subs) return `<button 
 function renderSideNav(){ const el=document.getElementById("sideNav"); if(!el) return; if(!currentUser){ el.innerHTML=""; return; }
   const logo=(ajustes&&ajustes.logo)?ajustes.logo:(typeof LOGO_DEFAULT!=="undefined"?LOGO_DEFAULT:""); const act=currentView, compacto=menuLateralCompacto();
   const nombre=String(currentUser.nombre||"Usuario").trim(), iniciales=nombre.split(/\s+/).slice(0,2).map(x=>x.charAt(0)).join("").toUpperCase()||"U";
-  const rol=currentUser.es_gerencia?"Gerencia":currentUser.es_rrhh?"Recursos humanos":"Usuario";
+  const rol=currentUser.es_gerencia?"Gerencia":currentUser.es_rrhh?"Recursos Humanos":"Usuario";
   const grupos=gruposNavegacion();
   el.classList.toggle("is-compact",compacto);
   el.innerHTML=`<div class="hp-side-head"><div class="brand"><img src="${logo}" alt=""><div class="brand-copy"><b>${esc(ajustes.nombre||"Hipposupermarket")}</b><small>v${APP_VERSION}<span id="modeDotSide" class="hp-dot ${USE_CLOUD?(navigator.onLine!==false?"on":"off"):"local"}" style="width:8px;height:8px" title="${USE_CLOUD?"Compartido":"Modo local"}"></span></small></div></div><button class="hp-side-toggle" type="button" onclick="toggleMenuLateral()" aria-expanded="${!compacto}" aria-label="${compacto?"Fijar menú expandido":"Contraer menú"}" title="${compacto?"Fijar menú expandido":"Contraer menú"}">${hpIco(compacto?"chevron-right":"chevron-left")}</button></div>
@@ -2470,7 +2480,7 @@ function metricasFin(){ const {hoyF,mes,prev}=metPeriodo(); const M=finMetrics(m
   let vHoy=0, falt=0, sobr=0, fis=0, nof=0; const cajasMap={}; db.list("cajas").forEach(c=>{ cajasMap[c.id]=c; });
   cHoy.forEach(c=>{ try{ vHoy+=calcCierre(c).facturadoUsd||0; }catch(_){} }); cMes.forEach(c=>{ try{ const r=calcCierre(c); if(r.difUsd<0) falt+=Math.abs(r.difUsd); else sobr+=r.difUsd; if(cajaEsFiscal(cajasMap[c.caja_id])) fis+=r.facturadoUsd; else nof+=r.facturadoUsd; }catch(_){} });
   const gs=db.list("gastos").filter(g=>String(g.fecha||"").startsWith(mes)); let gFijo=0,gVar=0; gs.forEach(g=>{ const u=gastoMontos(g).usd; if(g.tipo==="Fijo") gFijo+=u; else gVar+=u; });
-  const deuda=deudaPendienteUsd(); const fr=db.list("facturas_rec"); const frMes=fr.filter(f=>String(f.fecha||"").startsWith(mes)); const frMesUsd=frMes.reduce((s,f)=>s+(esUSDmon(f.moneda)?(Number(f.monto)||0):((Number(f.monto)||0)/(tipoCambio||1))),0); const venc=fr.filter(f=>frPend(f)>0.005 && String(f.fecha||"")<hoyF).length;
+  const deuda=deudaPendienteUsd(); const fr=db.list("facturas_rec"); const frMes=fr.filter(f=>!f.retirada_del_listado && String(f.fecha||"").startsWith(mes)); const frMesUsd=frMes.reduce((s,f)=>s+(esUSDmon(f.moneda)?(Number(f.monto)||0):((Number(f.monto)||0)/(tipoCambio||1))),0); const venc=fr.filter(f=>frPend(f)>0.005 && String(f.fecha||"")<hoyF).length;
   const pagos=db.list("pagos_prov").filter(p=>String(p.fecha_pago||"").startsWith(mes)); const pagUsd=pagos.reduce((s,p)=>s+pagoUsd(p),0); const ver=verSueldos()||esGerencia();
   const chips=[
     metChip("💵","Ventas de hoy",money(vHoy),cHoy.length+" caja(s) cerrada(s)","show('caja')","ok"),
@@ -2591,7 +2601,7 @@ async function saveEmpleado(id){ if(bloqueoEdicionEmpleado(id)) return; const r=
   try{ const prev=id?empById(id):null; id?await db.update("empleados",id,r):await db.insert("empleados",r);
     if(prev && Math.abs((Number(prev.salario_base)||0)-r.salario_base)>0.005){ try{ await db.insert("historial_salarios",{empleado_id:id, nombre:r.nombre||prev.nombre||"", anterior:Number(prev.salario_base)||0, nuevo:r.salario_base, fecha:hoy(), usuario:currentUser?currentUser.nombre:""}); }catch(_){} }
     closeModal(); render(); toast("Guardado"); }catch(e){ toast("Error: "+e.message); } }
-async function delEmpleado(id){ if(bloqueoBorrado()) return; if(confirm("¿Eliminar empleado?")){ await db.remove("empleados",id); closeModal(); render(); } }
+async function delEmpleado(id){ if(!esRRHH() && bloqueoBorrado()) return; if(confirm("¿Eliminar empleado?")){ await db.remove("empleados",id); closeModal(); render(); } }
 function renderDesgloseAreas(empsAll, areaSel){ const c=document.getElementById("desgloseAreas"); if(!c) return;
   // Agrupa por área OFICIAL (empareja sin mayúsculas); lo que no calce va a "Sin área / otras"
   const filas=AREAS.map(a=>{ const s=a.trim().toLowerCase(); const es=empsAll.filter(e=>(e.area||"").trim().toLowerCase()===s); return {area:a, n:es.length, nom:es.reduce((x,e)=>x+(Number(e.salario_base)||0),0)}; }).filter(f=>f.n>0);
@@ -2611,7 +2621,7 @@ function renderDesgloseAreas(empsAll, areaSel){ const c=document.getElementById(
 }
 function renderEmpleados(){ const q=(document.getElementById("buscarEmp")?.value||"").toLowerCase();
   // Los supervisores (no gerencia) con áreas asignadas solo ven al personal de SUS áreas
-  const esGer=esGerencia(); const mias=usuarioAreas(); const restringir = !esGer && mias.length>0;
+  const mias=usuarioAreas(); const restringir = !esRRHH() && mias.length>0;
   const areasOpt = restringir ? mias : AREAS;
   const fa=document.getElementById("filtroAreaEmp");
   if(fa){ const actual=fa.value; fa.innerHTML=`<option value="">${restringir?"Todas mis áreas":"Todas las áreas"}</option>`+areasOpt.map(a=>`<option value="${esc(a)}">${esc(a)}</option>`).join(""); fa.value=areasOpt.includes(actual)?actual:""; }
@@ -2638,9 +2648,9 @@ function openBono(id){ const b=id?db.list("bonos").find(x=>x.id===id):{};
     ${id?`<button onclick="delBono('${id}')" class="px-4 bg-red-100 text-red-700 font-semibold py-2.5 rounded-xl">Eliminar</button>`:""}
     <button onclick="closeModal()" class="px-4 bg-slate-200 font-semibold py-2.5 rounded-xl">Cancelar</button></div>`);
 }
-async function saveBono(id){ if(bloqueoEdicion(id)) return; const r=readForm(["empleado_id","tipo","concepto","monto","fecha"]); if(!r.empleado_id){ toast("Elige un empleado"); return; }
+async function saveBono(id){ if(!esRRHH() && bloqueoEdicion(id)) return; const r=readForm(["empleado_id","tipo","concepto","monto","fecha"]); if(!r.empleado_id){ toast("Elige un empleado"); return; }
   r.monto=Number(r.monto)||0; try{ id?await db.update("bonos",id,r):await db.insert("bonos",r); closeModal(); render(); toast("Guardado"); }catch(e){ toast("Error: "+e.message); } }
-async function delBono(id){ if(bloqueoBorrado()) return; if(confirm("¿Eliminar?")){ await db.remove("bonos",id); closeModal(); render(); } }
+async function delBono(id){ if(!esRRHH() && bloqueoBorrado()) return; if(confirm("¿Eliminar?")){ await db.remove("bonos",id); closeModal(); render(); } }
 function renderBonos(){ const l=db.list("bonos").sort((a,b)=>(b.fecha||"").localeCompare(a.fecha||"")); const c=document.getElementById("listaBonos");
   if(!l.length){ c.innerHTML=empty("Sin registros."); return; }
   c.innerHTML=l.map(b=>{ const e=empById(b.empleado_id),neg=b.tipo==="Deducción";
@@ -2660,10 +2670,10 @@ function openEval(id){ const v=id?db.list("evaluaciones").find(x=>x.id===id):{};
     ${id?`<button onclick="delEval('${id}')" class="px-4 bg-red-100 text-red-700 font-semibold py-2.5 rounded-xl">Eliminar</button>`:""}
     <button onclick="closeModal()" class="px-4 bg-slate-200 font-semibold py-2.5 rounded-xl">Cancelar</button></div>`);
 }
-async function saveEval(id){ if(bloqueoEdicion(id)) return; const r=readForm(["empleado_id","evaluador","fecha","comentario",...CRIT.map(c=>c[0])]); if(!r.empleado_id){ toast("Elige un empleado"); return; }
+async function saveEval(id){ if(!esRRHH() && bloqueoEdicion(id)) return; const r=readForm(["empleado_id","evaluador","fecha","comentario",...CRIT.map(c=>c[0])]); if(!r.empleado_id){ toast("Elige un empleado"); return; }
   const nums=CRIT.map(c=>Number(r[c[0]])||0); r.promedio=+(nums.reduce((a,b)=>a+b,0)/nums.length).toFixed(2); CRIT.forEach(c=>r[c[0]]=Number(r[c[0]])||0);
   try{ id?await db.update("evaluaciones",id,r):await db.insert("evaluaciones",r); closeModal(); render(); toast("Guardado"); }catch(e){ toast("Error: "+e.message); } }
-async function delEval(id){ if(bloqueoBorrado()) return; if(confirm("¿Eliminar?")){ await db.remove("evaluaciones",id); closeModal(); render(); } }
+async function delEval(id){ if(!esRRHH() && bloqueoBorrado()) return; if(confirm("¿Eliminar?")){ await db.remove("evaluaciones",id); closeModal(); render(); } }
 function evalCard(v,openFn){ const e=empById(v.empleado_id),p=v.promedio||0,color=p>=4?"text-emerald-600":p>=3?"text-amber-600":"text-red-600";
   return `<div onclick="${openFn}('${v.id}')" class="bg-white rounded-2xl p-3 shadow-sm flex items-center gap-3 active:bg-slate-50"><div class="flex-1 min-w-0"><p class="font-semibold truncate">${esc(e?e.nombre:"—")}</p><p class="text-xs text-slate-500 truncate">${esc(v.fecha||"")} · por ${esc(v.evaluador||"—")}</p></div><div class="text-right"><p class="text-lg font-bold ${color}">${p.toFixed(1)}</p><p class="text-[10px] text-slate-400">de 5</p></div></div>`; }
 function renderEval(){ const l=db.list("evaluaciones").sort((a,b)=>(b.fecha||"").localeCompare(a.fecha||"")); const c=document.getElementById("listaEval");
@@ -2681,10 +2691,10 @@ function openEvalSup(id){ const v=id?db.list("evalsup").find(x=>x.id===id):{};
     ${id?`<button onclick="delEvalSup('${id}')" class="px-4 bg-red-100 text-red-700 font-semibold py-2.5 rounded-xl">Eliminar</button>`:""}
     <button onclick="closeModal()" class="px-4 bg-slate-200 font-semibold py-2.5 rounded-xl">Cancelar</button></div>`);
 }
-async function saveEvalSup(id){ if(bloqueoEdicion(id)) return; const r=readForm(["empleado_id","evaluador","fecha","comentario",...CRITS.map(c=>c[0])]); if(!r.empleado_id){ toast("Elige un supervisor"); return; }
+async function saveEvalSup(id){ if(!esRRHH() && bloqueoEdicion(id)) return; const r=readForm(["empleado_id","evaluador","fecha","comentario",...CRITS.map(c=>c[0])]); if(!r.empleado_id){ toast("Elige un supervisor"); return; }
   const nums=CRITS.map(c=>Number(r[c[0]])||0); r.promedio=+(nums.reduce((a,b)=>a+b,0)/nums.length).toFixed(2); CRITS.forEach(c=>r[c[0]]=Number(r[c[0]])||0);
   try{ id?await db.update("evalsup",id,r):await db.insert("evalsup",r); closeModal(); render(); toast("Guardado"); }catch(e){ toast("Error: "+e.message); } }
-async function delEvalSup(id){ if(bloqueoBorrado()) return; if(confirm("¿Eliminar?")){ await db.remove("evalsup",id); closeModal(); render(); } }
+async function delEvalSup(id){ if(!esRRHH() && bloqueoBorrado()) return; if(confirm("¿Eliminar?")){ await db.remove("evalsup",id); closeModal(); render(); } }
 function renderEvalSup(){ const l=db.list("evalsup").sort((a,b)=>(b.fecha||"").localeCompare(a.fecha||"")); const c=document.getElementById("listaEvalSup");
   c.innerHTML=l.length?l.map(v=>evalCard(v,"openEvalSup")).join(""):empty("Sin evaluaciones de supervisores. Recuerda poner «Supervisor» en el cargo del empleado."); }
 
@@ -2711,9 +2721,9 @@ function openAsistencia(id){ const a=id?db.list("asistencia").find(x=>x.id===id)
     ${id?`<button onclick="delAsistencia('${id}')" class="px-4 bg-red-100 text-red-700 font-semibold py-2.5 rounded-xl">Eliminar</button>`:""}
     <button onclick="closeModal()" class="px-4 bg-slate-200 font-semibold py-2.5 rounded-xl">Cancelar</button></div>`);
 }
-async function saveAsistencia(id){ if(bloqueoEdicion(id)) return; const r=readForm(["empleado","fecha","entrada","salida","almuerzo_inicio","almuerzo_fin"]); if(!r.empleado){ toast("Falta el empleado"); return; }
+async function saveAsistencia(id){ if(!esRRHH() && bloqueoEdicion(id)) return; const r=readForm(["empleado","fecha","entrada","salida","almuerzo_inicio","almuerzo_fin"]); if(!r.empleado){ toast("Falta el empleado"); return; }
   Object.assign(r,calcAsistencia(r)); try{ id?await db.update("asistencia",id,r):await db.insert("asistencia",r); closeModal(); render(); toast("Guardado"); }catch(e){ toast("Error: "+e.message); } }
-async function delAsistencia(id){ if(bloqueoBorrado()) return; if(confirm("¿Eliminar?")){ await db.remove("asistencia",id); closeModal(); render(); } }
+async function delAsistencia(id){ if(!esRRHH() && bloqueoBorrado()) return; if(confirm("¿Eliminar?")){ await db.remove("asistencia",id); closeModal(); render(); } }
 let _asisResumen=false;
 function toggleResumenAsis(){ _asisResumen=!_asisResumen; renderAsistencia(); }
 function limpiarFiltrosAsis(){ ["filtroEmpAsis","filtroFecha"].forEach(id=>{ const e=document.getElementById(id); if(e) e.value=""; }); const a=document.getElementById("filtroAreaAsis"); if(a) a.value=""; renderAsistencia(); }
@@ -2821,13 +2831,13 @@ function openCandidato(id){ if(!puede("candidatos")){ toast("Sin acceso"); retur
     </div>
     <div class="mb-3"><label class="text-xs text-slate-500">Notas internas</label><textarea id="cand_notas" rows="2" class="w-full px-3 py-2 rounded-xl border border-slate-200" placeholder="Comentarios del proceso…">${esc(c.notas||"")}</textarea></div>
     <div class="flex gap-2"><button onclick="saveCandidato('${c.id}')" class="flex-1 bg-teal-700 text-white font-semibold py-2.5 rounded-xl">Guardar</button>
-    ${esGerencia()?`<button onclick="delCandidato('${c.id}')" class="px-4 bg-red-100 text-red-700 font-semibold py-2.5 rounded-xl">Eliminar</button>`:""}
+    ${esRRHH()?`<button onclick="delCandidato('${c.id}')" class="px-4 bg-red-100 text-red-700 font-semibold py-2.5 rounded-xl">Eliminar</button>`:""}
     <button onclick="closeModal()" class="px-4 bg-slate-200 font-semibold py-2.5 rounded-xl">Cerrar</button></div>`);
 }
 async function saveCandidato(id){ if(!puede("candidatos")){ toast("Sin acceso"); return; }
   const patch={ estado:document.getElementById("cand_estado").value, asignado_a:document.getElementById("cand_asig").value||"", notas:document.getElementById("cand_notas").value||"" };
   try{ await db.update("candidatos",id,patch); closeModal(); render(); toast("Candidato actualizado"); }catch(e){ toast("Error: "+e.message); } }
-async function delCandidato(id){ if(!esGerencia()){ toast("Solo gerencia puede eliminar"); return; } if(confirm("¿Eliminar esta candidatura?")){ await db.remove("candidatos",id); closeModal(); render(); toast("Candidatura eliminada"); } }
+async function delCandidato(id){ if(!esRRHH()){ toast("Se requiere el perfil de Gerencia o Recursos Humanos"); return; } if(confirm("¿Eliminar esta candidatura?")){ await db.remove("candidatos",id); closeModal(); render(); toast("Candidatura eliminada"); } }
 
 /* ===================== NÓMINA Y BENEFICIOS (VENEZUELA) ===================== */
 const PARAM_META=[
@@ -2850,7 +2860,7 @@ function paramLegal(clave, fecha){ fecha=fecha||hoy();
   const rows=db.list("parametros_legales").filter(p=>p.clave===clave && String(p.vigencia_desde||"")<=fecha && (!p.vigencia_hasta || String(p.vigencia_hasta)>=fecha)).sort((a,b)=>String(b.vigencia_desde||"").localeCompare(String(a.vigencia_desde||"")));
   return rows.length? (Number(rows[0].valor)||0) : paramDef(clave); }
 function fechaMenos1(f){ const d=new Date(f+"T00:00:00"); d.setDate(d.getDate()-1); return d.toISOString().slice(0,10); }
-async function setParamLegal(clave, valor, desde, nota){ if(!esGerencia()){ toast("Solo gerencia"); return; } desde=desde||hoy();
+async function setParamLegal(clave, valor, desde, nota){ if(!esRRHH()){ toast("Se requiere el perfil de Gerencia o Recursos Humanos"); return; } desde=desde||hoy();
   const vig=db.list("parametros_legales").filter(p=>p.clave===clave && !p.vigencia_hasta);
   for(const v of vig){ if(String(v.vigencia_desde||"")===desde){ await db.remove("parametros_legales",v.id); } else { await db.update("parametros_legales",v.id,{vigencia_hasta:fechaMenos1(desde)}); } }
   await db.insert("parametros_legales",{clave, valor:Number(valor)||0, moneda:"Bs", vigencia_desde:desde, vigencia_hasta:null, nota:nota||""}); }
@@ -3186,7 +3196,7 @@ function pdfLiqNom(empId){ if(!verSueldos()){ toast("Sueldos ocultos"); return; 
     doc.save("liquidacion_"+(e.nombre||"empleado").replace(/\s+/g,"_")+"_"+cfg.fecha_egreso+".pdf"); toast("Liquidación PDF descargada"); }); }
 
 /* --- Parámetros legales (versionados) --- */
-function openParamsLegales(){ if(!esGerencia()){ toast("Solo gerencia"); return; } const hoyF=hoy();
+function openParamsLegales(){ if(!esRRHH()){ toast("Se requiere el perfil de Gerencia o Recursos Humanos"); return; } const hoyF=hoy();
   const filas=PARAM_META.map(m=>{ const val=paramLegal(m.k,hoyF);
     const input = m.tipo==="select"
       ? `<select id="pl_${m.k}" class="w-full px-2 py-1.5 rounded-lg border border-slate-200 text-sm bg-white">${m.ops.map(o=>`<option value="${o[0]}" ${String(val)===o[0]?"selected":""}>${o[1]}</option>`).join("")}</select>`
@@ -3200,7 +3210,7 @@ function openParamsLegales(){ if(!esGerencia()){ toast("Solo gerencia"); return;
     <div class="flex gap-2 mt-3"><button onclick="guardarParamsLegales()" class="flex-1 bg-teal-700 text-white font-semibold py-2.5 rounded-xl">Guardar versión</button>
     <button onclick="closeModal()" class="px-4 bg-slate-200 font-semibold py-2.5 rounded-xl">Cerrar</button></div>`);
 }
-async function guardarParamsLegales(){ if(!esGerencia()){ toast("Solo gerencia"); return; } const desde=document.getElementById("pl_desde").value||hoy();
+async function guardarParamsLegales(){ if(!esRRHH()){ toast("Se requiere el perfil de Gerencia o Recursos Humanos"); return; } const desde=document.getElementById("pl_desde").value||hoy();
   try{ for(const m of PARAM_META){ const el=document.getElementById("pl_"+m.k); if(!el) continue; const nuevo=Number(el.value)||0; const actual=paramLegal(m.k,desde); const existe=db.list("parametros_legales").some(p=>p.clave===m.k);
       if(nuevo!==actual || !existe){ await setParamLegal(m.k, nuevo, desde, m.lbl); } }
     closeModal(); render(); toast("Parámetros legales guardados"); }catch(e){ toast("Error: "+e.message); } }
@@ -3420,14 +3430,14 @@ function renderTareas(){ let l=db.list("tareas"); if(tareaFiltro!=="Todas") l=l.
 /* ===================== DÍAS LIBRES (por área) ===================== */
 function puedeGestionarArea(area){ return !!(currentUser && (currentUser.es_gerencia || (currentUser.area && currentUser.area===area))); }
 /* Días libres: solo gerencia, o supervisor de la MISMA área del empleado */
-function puedeEditarDiaLibre(area){ return !!(currentUser && (currentUser.es_gerencia || (currentUser.es_supervisor && enAreaUsuario(area)))); }
+function puedeEditarDiaLibre(area){ return !!(currentUser && (esRRHH() || (currentUser.es_supervisor && enAreaUsuario(area)))); }
 function lunesDe(iso){ const d=new Date(iso+"T00:00:00"); const wd=(d.getDay()+6)%7; d.setDate(d.getDate()-wd); return fechaLocal(d); }
 function diasSemana(lun){ const out=[]; const d=new Date(lun+"T00:00:00"); for(let i=0;i<7;i++){ out.push(fechaLocal(d)); d.setDate(d.getDate()+1); } return out; }
 let dlSemanaRef=null;
 function dlSemana(delta){ const d=new Date((dlSemanaRef||hoy())+"T00:00:00"); d.setDate(d.getDate()+delta); dlSemanaRef=fechaLocal(d); render(); }
 function dlSemanaHoy(){ dlSemanaRef=hoy(); render(); }
 async function toggleDiaLibre(empId, fecha){ const e=empById(empId); if(!e) return;
-  if(!puedeEditarDiaLibre(e.area)){ toast("Solo gerencia o el supervisor de "+(e.area||"esa área")+" puede modificar los días libres"); return; }
+  if(!puedeEditarDiaLibre(e.area)){ toast("Gerencia, Recursos Humanos o el supervisor de "+(e.area||"esa área")+" puede modificar los días libres"); return; }
   const ex=db.list("dias_libres").find(d=>d.empleado_id===empId && d.fecha===fecha);
   try{ if(ex) await db.remove("dias_libres",ex.id); else await db.insert("dias_libres",{empleado_id:empId, fecha, area:e.area||""}); render(); }catch(err){ toast("Error: "+err.message); } }
 /* ---- Reporte Excel de días libres: por área o general, por semana, mes o rango ---- */
@@ -3489,7 +3499,7 @@ function exportarDiasLibresExcel(){ const D=recolectarDiasLibres(); if(!D) retur
   libroPro(hojas,`dias_libres_${area?area.replace(/[^\w]+/g,"_"):"general"}_${desde?desde+"_"+hasta:"todo"}.xlsx`); closeModal2(); toast("Excel de días libres descargado"); }
 function renderDiasLibres(){
   const wrap=document.getElementById("dlAreaWrap"), nav=document.getElementById("dlSemanaNav"), cont=document.getElementById("listaDiasLibres"); if(!cont) return;
-  const esGer=!!(currentUser && currentUser.es_gerencia);
+  const esGer=esRRHH();
   if(esGer){ const cur=document.getElementById("dlAreaSel")?document.getElementById("dlAreaSel").value:"";
     wrap.innerHTML=`<label class="text-xs text-slate-500">Área</label><select id="dlAreaSel" onchange="render()" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"><option value="" ${cur===""?"selected":""}>Todas las áreas (general)</option>${AREAS.map(a=>`<option ${a===cur?"selected":""}>${esc(a)}</option>`).join("")}</select>`;
   } else { const mias=usuarioAreas();
@@ -3518,7 +3528,7 @@ function renderDiasLibres(){
     <p class="text-[11px] text-slate-400 mt-2">Toca una casilla para marcar (✓ verde) o quitar el día libre. ${emps.length} trabajador${emps.length===1?"":"es"} · ${totalSemana} días libres esta semana.</p>`;
 }
 function openDiaLibre(empId){ const e=empById(empId); if(!e) return;
-  if(!puedeEditarDiaLibre(e.area)){ toast("Solo gerencia o el supervisor de "+(e.area||"esa área")+" puede asignar sus días libres."); return; }
+  if(!puedeEditarDiaLibre(e.area)){ toast("Gerencia, Recursos Humanos o el supervisor de "+(e.area||"esa área")+" puede asignar sus días libres."); return; }
   openModal(`<h3 class="font-bold text-lg mb-3">Día libre — ${esc(e.nombre)}</h3><p class="text-xs text-slate-500 mb-3">Área: ${esc(e.area||"—")}</p><div class="space-y-3">
     ${field("fecha","Fecha del día libre",hoy(),"date")}
     ${field("motivo","Motivo (opcional)","")}</div>
@@ -3526,12 +3536,12 @@ function openDiaLibre(empId){ const e=empById(empId); if(!e) return;
     <button onclick="closeModal()" class="px-4 bg-slate-200 font-semibold py-2.5 rounded-xl">Cancelar</button></div>`);
 }
 async function saveDiaLibre(empId){ const e=empById(empId); if(!e){ return; }
-  if(!puedeEditarDiaLibre(e.area)){ toast("No autorizado. Solo gerencia o el supervisor del área "+(e.area||"")); return; }
+  if(!puedeEditarDiaLibre(e.area)){ toast("No autorizado. Gerencia, Recursos Humanos o el supervisor del área "+(e.area||"")); return; }
   const r=readForm(["fecha","motivo"]); if(!r.fecha){ toast("Elige la fecha"); return; }
   if(db.list("dias_libres").some(d=>d.empleado_id===empId && d.fecha===r.fecha)){ toast("Ese día ya está asignado"); return; }
   r.empleado_id=empId; r.area=e.area||"";
   try{ await db.insert("dias_libres",r); closeModal(); render(); toast("Día libre asignado"); }catch(err){ toast("Error: "+err.message); } }
-async function delDiaLibre(id){ if(bloqueoBorrado()) return; const d=db.list("dias_libres").find(x=>x.id===id); if(!d) return;
+async function delDiaLibre(id){ if(!esRRHH() && bloqueoBorrado()) return; const d=db.list("dias_libres").find(x=>x.id===id); if(!d) return;
   if(confirm("¿Quitar este día libre?")){ await db.remove("dias_libres",id); render(); toast("Día libre quitado"); } }
 
 /* ===================== INCIDENCIAS DE PERSONAL (asistencia por área) ===================== */
@@ -3539,12 +3549,12 @@ function mismaAreaCI(a,b){ return (a||"").trim().toLowerCase()===(b||"").trim().
 /* Áreas de un usuario (soporta varias). Usa 'areas' (lista) o cae a 'area' (una) */
 function usuarioAreas(u){ u=u||currentUser; if(!u) return []; if(Array.isArray(u.areas)&&u.areas.length) return u.areas.filter(Boolean); return u.area?[u.area]:[]; }
 function enAreaUsuario(area,u){ return usuarioAreas(u).some(a=>mismaAreaCI(a,area)); }
-function puedeGestionarAreaCI(area){ return !!(currentUser && (currentUser.es_gerencia || enAreaUsuario(area))); }
-function areaActualIP(){ if(currentUser && currentUser.es_gerencia){ return document.getElementById("ipAreaSel")?.value || AREAS[0]; } const mias=usuarioAreas(); if(mias.length>1) return document.getElementById("ipAreaSel")?.value || mias[0]; return mias[0]||""; }
+function puedeGestionarAreaCI(area){ return !!(currentUser && (esRRHH() || enAreaUsuario(area))); }
+function areaActualIP(){ if(esRRHH()){ return document.getElementById("ipAreaSel")?.value || AREAS[0]; } const mias=usuarioAreas(); if(mias.length>1) return document.getElementById("ipAreaSel")?.value || mias[0]; return mias[0]||""; }
 const IP_TIPOS=["Llegada tarde","Falta","Falta justificada","Permiso","Retiro anticipado","Otro"];
 function renderIncPersonal(){
   const wrap=document.getElementById("ipAreaWrap"), cont=document.getElementById("listaIncPersonal"); if(!cont) return;
-  const esGer=!!(currentUser && currentUser.es_gerencia);
+  const esGer=esRRHH();
   if(esGer){ const cur=document.getElementById("ipAreaSel")?.value||AREAS[0];
     wrap.innerHTML=`<label class="text-xs text-slate-500">Área</label><select id="ipAreaSel" onchange="render()" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white">${AREAS.map(a=>`<option ${a===cur?"selected":""}>${esc(a)}</option>`).join("")}</select>`;
   } else { const mias=usuarioAreas();
@@ -4352,9 +4362,22 @@ function renderRecepHistory(){ const l=db.list("recepciones").sort((a,b)=>(b.fec
 }
 
 /* ===================== NÓMINA (Excel / PDF) ===================== */
-function nominaRec(empId,per){ return db.list("nomina").find(n=>n.empleado_id===empId&&n.periodo===per); }
-async function setNominaCampo(empId,campo,val){ if(!esRRHH()){ toast("Solo gerencia o Recursos Humanos puede modificar la nómina"); render(); return; } const per=periodoNomina(); let rec=nominaRec(empId,per);
-  if(rec) await db.update("nomina",rec.id,{[campo]:val}); else { const o={empleado_id:empId,periodo:per}; o[campo]=val; await db.insert("nomina",o); } }
+function nominaEsGerencia(registro){ return !!(registro?.es_nomina_gerencia || String(registro?.empleado_id||"").startsWith("ger_")); }
+function nominaRec(empId,per){
+  if(esNomGerencia() && !esGerencia()) return;
+  return db.list("nomina").find(n=>n.empleado_id===empId&&n.periodo===per&&nominaEsGerencia(n)===esNomGerencia());
+}
+const CAMPOS_NOMINA=new Set(["dias","puntualidad","bono_general","bono_nocturno","dias_permiso","feriado_otro","deducc","deducc_bs","observaciones"]);
+async function setNominaCampo(empId,campo,val){
+  const gerencia=esNomGerencia();
+  const persona=gerencia?personasGerencia().find(p=>p.id===empId):empById(empId);
+  if(!esRRHH() || (gerencia && !esGerencia()) || !persona || !CAMPOS_NOMINA.has(campo)){ toast("Sin permiso para modificar esta nómina"); return; }
+  const per=periodoNomina(); const rec=nominaRec(empId,per);
+  try{
+    if(rec) await db.update("nomina",rec.id,{[campo]:val});
+    else await db.insert("nomina",{empleado_id:empId,periodo:per,...(gerencia?{es_nomina_gerencia:true}:{}),[campo]:val});
+  }catch(e){ toast("Error: "+e.message); }
+}
 /* ===================== NÓMINA QUINCENAL (fórmulas del Excel de nómina) =====================
    Periodo = mes + quincena (Q1: del 1 al 15 · Q2: del 16 al fin de mes). Por empleado:
    QUINCENA ($) = salario mensual / 2 · DIAS (trabajados, base 15) · PUNTUALIDAD · BONO GENERAL · BONO NOCTURNO ·
@@ -4364,8 +4387,23 @@ function periodoNomina(){ const m=document.getElementById("nomPeriodo")?.value |
 function areaNomina(){ return document.getElementById("filtroAreaNom")?.value || ""; }
 function rangoNomina(per){ const mes=per.slice(0,7); const q=per.endsWith("Q2")?2:1; const [a,b]=rangoQuincena(mes,q); return {mes,q,desde:a,hasta:b}; }
 function tituloNomina(per){ const {mes,desde,hasta}=rangoNomina(per); return "NOMINA DEL "+Number(desde.slice(8))+" AL "+Number(hasta.slice(8))+" DE "+MES_NOMBRES[Number(mes.slice(5,7))-1]+" "+mes.slice(0,4); }
-function tasaNomina(per){ const c=(store.config||[]).find(r=>r.id==="nomina_tasa_"+per); const v=c?Number(c.valor):0; if(v>0) return v; return tasaBCVde(rangoNomina(per).hasta)||tipoCambio||0; }
-async function setTasaNomina(v){ if(!esRRHH()){ toast("Solo gerencia o RRHH"); return; } v=Number(v)||0; if(v<=0){ toast("Tasa inválida"); return; } await setConfig("nomina_tasa_"+periodoNomina(),v); renderNomina(); toast("Tasa de la nómina guardada"); }
+function claveTasaNomina(per){ return (esNomGerencia()?"nomina_gerencia_tasa_":"nomina_tasa_")+per; }
+function tasaNomina(per){
+  if(esNomGerencia() && !esGerencia()) return 0;
+  const tasa=Number(db.list("config").find(r=>r.id===claveTasaNomina(per))?.valor);
+  if(tasa>0) return tasa;
+  return (esNomGerencia()?tipoCambio:tasaBCVde(rangoNomina(per).hasta)||tipoCambio)||0;
+}
+async function setTasaNomina(v){
+  if(!esRRHH() || (esNomGerencia() && !esGerencia())){ toast("Sin permiso para modificar esta nómina"); return; }
+  v=Number(v); if(!Number.isFinite(v)||v<=0){ toast("Tasa inválida"); return; }
+  const id=claveTasaNomina(periodoNomina());
+  try{
+    if(db.list("config").some(r=>r.id===id)) await db.update("config",id,{valor:v});
+    else await db.insert("config",{id,valor:v});
+    renderNomina(); toast("Tasa de la nómina guardada");
+  }catch(e){ toast("Error: "+e.message); }
+}
 /* Personas de la nómina de gerencia: viven en su propia tabla, no son empleados y no entran en ninguna estadística. */
 function openPersonaGerencia(id){ if(!esGerencia()){ toast("Solo gerencia"); return; } const p=id?db.list("personas_gerencia").find(x=>x.id===id):{};
   openModal(`<h3 class="font-bold text-lg mb-1">${id?"Editar":"➕ Nueva"} persona · Nómina gerencia</h3><p class="text-xs text-slate-500 mb-3">Solo la ve gerencia. No aparece en Personal ni en las métricas.</p><div class="space-y-3">
@@ -4381,13 +4419,13 @@ const NOM_NUM=(v,def)=>(v===null||v===undefined||v==="")?def:(Number(v)||0);
 function calcNominaQ(r,tasa){ const total=(r.quincena/15)*r.dias + r.puntualidad + r.bono_nocturno + r.bono_general + r.feriado_otro - r.deducc - (tasa>0?r.deducc_bs/tasa:0); return { total:+total.toFixed(4), total_red:Math.round(total) }; }
 let _nomTipo="personal"; // "personal" (empleados) | "gerencia" (personas_gerencia: solo gerencia, fuera de estadísticas)
 function esNomGerencia(){ return _nomTipo==="gerencia"; }
-function personasGerencia(){ return db.list("personas_gerencia").filter(p=>p.activo!==false); }
+function personasGerencia(){ return esGerencia()?db.list("personas_gerencia").filter(p=>p.activo!==false):[]; }
 function buildNomina(per, area){ let emps=esNomGerencia()?personasGerencia().slice():db.list("empleados").filter(e=>e.estado!=="Inactivo"); if(area && !esNomGerencia()){ const s=area.trim().toLowerCase(); emps=emps.filter(e=>(e.area||"").trim().toLowerCase()===s); }
   const {desde,hasta}=rangoNomina(per); const tasa=tasaNomina(per);
   return emps.sort((a,b)=>(a.nombre||"").localeCompare(b.nombre||"")).map(e=>{
-    const bq=db.list("bonos").filter(b=>b.empleado_id===e.id && (b.fecha||"")>=desde && (b.fecha||"")<=hasta);
+    const bq=esNomGerencia()?[]:db.list("bonos").filter(b=>b.empleado_id===e.id && (b.fecha||"")>=desde && (b.fecha||"")<=hasta);
     const descAuto=bq.filter(b=>b.tipo==="Deducción").reduce((s,b)=>s+(Number(b.monto)||0),0); const bonoAuto=bq.filter(b=>b.tipo!=="Deducción").reduce((s,b)=>s+(Number(b.monto)||0),0);
-    const retardo=descuentoRetardoEmp(e.id,per.slice(0,7)); const rec=nominaRec(e.id,per)||{}; const mensual=Number(e.salario_base)||0;
+    const retardo=esNomGerencia()?0:descuentoRetardoEmp(e.id,per.slice(0,7)); const rec=nominaRec(e.id,per)||{}; const mensual=Number(e.salario_base)||0;
     const r={ id:e.id, nombre:e.nombre||"", cedula:e.cedula||"", ingreso:e.fecha_ingreso||"", cargo:e.cargo||e.area||"", area:e.area||"", mensual, quincena:+(mensual/2).toFixed(2),
       dias:NOM_NUM(rec.dias,15), puntualidad:NOM_NUM(rec.puntualidad,0), bono_general:NOM_NUM(rec.bono_general,bonoAuto), bono_nocturno:NOM_NUM(rec.bono_nocturno,0), dias_permiso:NOM_NUM(rec.dias_permiso,0),
       feriado_otro:NOM_NUM(rec.feriado_otro,0), deducc:NOM_NUM(rec.deducc,+(descAuto+retardo).toFixed(2)), deducc_bs:NOM_NUM(rec.deducc_bs,0), observaciones:rec.observaciones||"",
@@ -4407,13 +4445,13 @@ function renderNomina(){ const el=document.getElementById("nomPeriodo"); if(el&&
     <div class="bg-slate-800 text-white rounded-xl px-3 py-2 text-sm flex items-center justify-between"><span>Total nómina (redondeado)</span><b>${moneyS(totQ)}</b></div>
     ${esGerencia()?`<label class="flex items-center justify-between gap-2 text-xs"><span class="text-slate-600 font-semibold">👁 Ver sueldos (mostrar al personal)</span><input type="checkbox" ${verSueldosCfg?"checked":""} onchange="toggleVerSueldos(this)" class="w-4 h-4"></label>
     <label class="flex items-center justify-between gap-2 text-xs"><span class="text-slate-600 font-semibold">✏️ Modificar sueldos (permitir editar)</span><input type="checkbox" ${modSueldosCfg?"checked":""} onchange="toggleModSueldos(this)" class="w-4 h-4"></label>`:`<p class="text-[11px] text-slate-500">Perfil de Recursos Humanos: puedes ver y modificar sueldos y todos los campos de la nómina.</p>`}
-    <div class="border-t border-slate-100 pt-2"><p class="text-[11px] font-semibold text-slate-600 mb-1">⏱ Descuento por retardo</p>
+    ${ger?"":`<div class="border-t border-slate-100 pt-2"><p class="text-[11px] font-semibold text-slate-600 mb-1">⏱ Descuento por retardo</p>
       <div class="grid grid-cols-12 gap-1 items-end">
         <div class="col-span-4"><label class="text-[10px] text-slate-400">Tolerancia (min)</label><input id="cfgRetTol" type="number" value="${retardoTol}" class="w-full px-2 py-1.5 rounded-lg border border-slate-200 text-sm"></div>
         <div class="col-span-5"><label class="text-[10px] text-slate-400">Bs por minuto tarde</label><input id="cfgRetBs" type="number" value="${retardoBsMin}" class="w-full px-2 py-1.5 rounded-lg border border-slate-200 text-sm"></div>
         <div class="col-span-3"><button onclick="setRetardoCfg()" class="w-full bg-teal-700 text-white rounded-lg py-1.5 text-sm font-semibold">Guardar</button></div>
       </div><p class="text-[10px] text-slate-400 mt-1">Se descuenta cada minuto tarde que pase la tolerancia. Entra en «Deducc.» automáticamente (puedes sobrescribirlo).</p></div>
-    <button onclick="openConceptos()" class="w-full bg-slate-700 text-white text-xs font-semibold py-2 rounded-xl">🧾 Conceptos de pago (para el recibo)</button>
+    <button onclick="openConceptos()" class="w-full bg-slate-700 text-white text-xs font-semibold py-2 rounded-xl">🧾 Conceptos de pago (para el recibo)</button>`}
     </div>` : `<div class="bg-slate-800 text-white rounded-xl px-3 py-2 text-sm flex items-center justify-between mb-2"><span>Tasa BCV ${bsN(tasa)}/$ · Total</span><b>${moneyS(totQ)}</b></div>`; }
   if(!rows.length){ c.innerHTML=empty(ger?"Aún no hay personas en la nómina de gerencia. Pulsa «➕ Persona».":(area?"Sin empleados en «"+area+"».":"Sin empleados activos.")); return; }
   const ed=esRRHH(); const inp=(r,k,label,extra)=>`<div><label class="text-[10px] text-slate-400">${label}</label><input type="number" step="any" value="${r[k]}" ${ed?"":"disabled"} onchange="setNominaCampo('${r.id}','${k}',this.value===''?null:Number(this.value)).then(renderNomina)" class="w-full px-2 py-1 rounded-lg border ${extra||"border-slate-200"} text-sm"></div>`;
@@ -4433,7 +4471,7 @@ function slugArea(a){ return a?("_"+a.trim().replace(/\s+/g,"-").replace(/[^\wá
 /* Librería de Excel con estilos (colores, bordes, formatos). Se carga solo al exportar y NO reemplaza la XLSX normal. */
 async function cargarXlsxStyle(){ if(window.XLSXS) return window.XLSXS; const prev=window.XLSX; try{ await new Promise((res,rej)=>{ const sc=document.createElement("script"); sc.src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"; sc.onload=res; sc.onerror=()=>rej(new Error("sin conexión")); document.head.appendChild(sc); }); window.XLSXS=window.XLSX; }catch(e){ window.XLSXS=null; } window.XLSX=prev; return window.XLSXS; }
 /* Excel de nómina: misma estructura y fórmulas del cuadro de nómina (sin cuadro de billetes), con formato profesional. */
-async function exportarNominaExcel(){ if(!verSueldos()){ toast("Los sueldos están ocultos por gerencia"); return; } const per=periodoNomina(); const area=areaNomina(); const rows=buildNomina(per,area);
+async function exportarNominaExcel(){ if(esNomGerencia() && !esGerencia()) return; if(!verSueldos()){ toast("Los sueldos están ocultos por gerencia"); return; } const per=periodoNomina(); const area=areaNomina(); const rows=buildNomina(per,area);
   if(!rows.length){ toast("No hay empleados para exportar"); return; } const tasa=tasaNomina(per); const {desde,hasta}=rangoNomina(per);
   showLoader("Generando Excel…"); const X=(await cargarXlsxStyle())||XLSX; const conEstilo=!!window.XLSXS; hideLoader();
   const ger=esNomGerencia(); const tienda=String(ajustes.nombre||"TIENDA").toUpperCase()+(ger?" · GERENCIA":""); const sheetName=(ger?"GERENCIA":tienda).replace(/[\\/?*\[\]:]/g,"").slice(0,31)||"TIENDA"; const ref="'"+sheetName.replace(/'/g,"''")+"'";
@@ -4480,7 +4518,7 @@ async function exportarNominaExcel(){ if(!verSueldos()){ toast("Los sueldos est�
   wt["!ref"]="A1:D8"; wt["!cols"]=[{wch:2},{wch:34},{wch:16},{wch:18}]; wt["!merges"]=[{s:{r:1,c:1},e:{r:1,c:3}}]; wt["!rows"]=[]; wt["!rows"][1]={hpt:30};
   const wb=X.utils.book_new(); X.utils.book_append_sheet(wb,wt,"TOTAL"); X.utils.book_append_sheet(wb,ws,sheetName); wb.Workbook={CalcPr:{fullCalcOnLoad:true}};
   X.writeFile(wb,`nomina_${ger?"gerencia_":""}${per}${ger?"":slugArea(area)}.xlsx`); toast("Excel descargado"+(conEstilo?"":" (sin formato: sin conexión a la librería de estilos)")+(area?" · "+area:"")); }
-function exportarNominaPDF(){ if(!verSueldos()){ toast("Los sueldos están ocultos por gerencia"); return; } const per=periodoNomina(); const area=areaNomina(); const rows=buildNomina(per,area); if(!rows.length){ toast("No hay empleados para exportar"); return; }
+function exportarNominaPDF(){ if(esNomGerencia() && !esGerencia()) return; if(!verSueldos()){ toast("Los sueldos están ocultos por gerencia"); return; } const per=periodoNomina(); const area=areaNomina(); const rows=buildNomina(per,area); if(!rows.length){ toast("No hay empleados para exportar"); return; }
   const { jsPDF }=window.jspdf; const doc=new jsPDF({orientation:"landscape"}); let y=14; const tasa=tasaNomina(per);
   doc.setFontSize(13); doc.text(`${ajustes.nombre||"Hipposupermarket"}${esNomGerencia()?" — NÓMINA GERENCIA":""} — ${tituloNomina(per)}${area&&!esNomGerencia()?" — "+area:""}`,10,y); y+=5; doc.setFontSize(8); doc.text("Tasa BCV: "+bsN(tasa)+"/$   ·   Total = (Quincena/15 x Dias) + Puntualidad + Bono nocturno + Bono general + Feriado/otro - Deducc. - Bs/Tasa, redondeado",10,y); y+=6;
   const cols=[["NOMBRE",10,40],["Ingreso",50,15],["Cedula",65,15],["CARGO",80,20],["QUINC.",100,13],["DIAS",113,8],["PUNT.",121,11],["B.GRAL",132,12],["B.NOCT",144,12],["D.PERM",156,10],["FER/OTRO",166,13],["DEDUC.",179,12],["BS",191,13],["TOTAL $",204,14],["TOTAL Bs",218,20],["OBSERV.",240,46]];
@@ -4515,7 +4553,7 @@ function datosReporteGeneral(){
   const areasArr=Object.keys(porArea).sort().map(a=>({area:a, n:porArea[a].n, nomina:porArea[a].nomina}));
   const nominaMensual=emps.reduce((s,e)=>s+(Number(e.salario_base)||0),0);
   // Facturas recibidas
-  const fr=db.list("facturas_rec"); let frBs=0,frUsd=0; fr.forEach(f=>{ const m=Number(f.monto)||0; if(f.moneda==="USD") frUsd+=m; else frBs+=m; });
+  const fr=hpFacturasVisibles(); let frBs=0,frUsd=0; fr.forEach(f=>{ const m=Number(f.monto)||0; if(f.moneda==="USD") frUsd+=m; else frBs+=m; });
   const frPendUsd=facturasRecUsdTot();
   const frMes=fr.filter(f=>(f.fecha||"").startsWith(mes));
   // Pagos a proveedores
@@ -4955,7 +4993,17 @@ function openImportarFinanzas(){ if(!puede("deudas")){ toast("Sin acceso"); retu
       </div>
     </div>
     <button onclick="closeModal()" class="w-full mt-4 bg-slate-200 font-semibold py-2.5 rounded-xl">Cerrar</button>`); }
-function mapFacturaRec(raw){ const _r=mapFacturaRecBase(raw); if(_r){ const rn=String(pick(raw,["rubro","categoria","categoría"])).trim().toLowerCase(); const rb=rn?RUBROS_FAC.find(x=>x.nombre.trim().toLowerCase()===rn):null; if(rb) _r.rubro=rb.id; } return _r; }
+function mapFacturaRec(raw){
+  const factura=mapFacturaRecBase(raw);
+  if(!factura) return null;
+  const nombreRubro=String(pick(raw,["rubro","categoria","categoría"])).trim().toLowerCase();
+  const rubro=nombreRubro?RUBROS_FAC.find(x=>x.nombre.trim().toLowerCase()===nombreRubro):null;
+  if(rubro) factura.rubro=rubro.id;
+  const abonado=pick(raw,["abonado"]);
+  if(abonado!=="") factura.abonado=numExcel(abonado);
+  if(String(pick(raw,["retirada del listado"])).trim().toLowerCase()==="sí") factura.retirada_del_listado=true;
+  return factura;
+}
 function mapFacturaRecBase(raw){ const prov=String(pick(raw,["proveedor","nombre de proveedor","nombre","empresa"])).trim(); if(!prov) return null;
   const numero=String(pick(raw,["n factura","nro de fac","numero","número","factura","nro","n° factura","nro factura"])).trim();
   const monto=numExcel(pick(raw,["total","total $","monto","monto aplicado","importe"]));
@@ -5119,7 +5167,7 @@ async function confirmarPdfSistema(){ const d=_pdfSis; if(!d) return; _pdfSis=nu
 
 /* ===================== CONCEPTOS DE PAGO (para el recibo) ===================== */
 function conceptosActivos(){ return db.list("conceptos_pago").filter(c=>c.activo!==false).sort((a,b)=>(a.nombre||"").localeCompare(b.nombre||"")); }
-function openConceptos(){ if(!esGerencia()){ toast("Solo gerencia gestiona los conceptos"); return; }
+function openConceptos(){ if(!esRRHH()){ toast("Se requiere el perfil de Gerencia o Recursos Humanos"); return; }
   openModal(`<h3 class="font-bold text-lg mb-1">Conceptos de pago</h3><p class="text-xs text-slate-500 mb-3">Créalos una vez y márcalos con un check en el recibo de cada empleado. Las deducciones se restan del total.</p>
     <div class="grid grid-cols-12 gap-1 items-end mb-2">
       <div class="col-span-5"><label class="text-[10px] text-slate-400">Nombre</label><input id="cpn_nombre" placeholder="Ej: Bono transporte" class="w-full px-2 py-1.5 rounded-lg border border-slate-200 text-sm"></div>
@@ -5130,10 +5178,10 @@ function openConceptos(){ if(!esGerencia()){ toast("Solo gerencia gestiona los c
     <div id="listaConceptos" class="space-y-1"></div>
     <button onclick="closeModal()" class="w-full mt-4 bg-slate-200 font-semibold py-2.5 rounded-xl">Cerrar</button>`);
   renderConceptosList(); }
-async function addConcepto(){ if(!esGerencia()){ toast("Solo gerencia"); return; } const nombre=(document.getElementById("cpn_nombre").value||"").trim(); if(!nombre){ toast("Falta el nombre"); return; }
+async function addConcepto(){ if(!esRRHH()){ toast("Se requiere el perfil de Gerencia o Recursos Humanos"); return; } const nombre=(document.getElementById("cpn_nombre").value||"").trim(); if(!nombre){ toast("Falta el nombre"); return; }
   const tipo=document.getElementById("cpn_tipo").value; const monto=Number(document.getElementById("cpn_monto").value)||0;
   try{ await db.insert("conceptos_pago",{nombre,tipo,monto,activo:true}); document.getElementById("cpn_nombre").value=""; document.getElementById("cpn_monto").value=""; renderConceptosList(); toast("Concepto agregado"); }catch(e){ toast("Error: "+e.message); } }
-async function delConceptoPago(id){ if(!esGerencia()){ toast("Solo gerencia"); return; } if(confirm("¿Eliminar este concepto?")){ await db.remove("conceptos_pago",id); renderConceptosList(); toast("Concepto eliminado"); } }
+async function delConceptoPago(id){ if(!esRRHH()){ toast("Se requiere el perfil de Gerencia o Recursos Humanos"); return; } if(confirm("¿Eliminar este concepto?")){ await db.remove("conceptos_pago",id); renderConceptosList(); toast("Concepto eliminado"); } }
 function renderConceptosList(){ const c=document.getElementById("listaConceptos"); if(!c) return; const l=conceptosActivos();
   c.innerHTML=l.length? l.map(cp=>`<div class="flex items-center justify-between gap-2 bg-slate-50 rounded-lg px-3 py-1.5 text-sm"><span class="truncate">${esc(cp.nombre)} <span class="${cp.tipo==='Deducción'?'text-red-600':'text-emerald-600'} text-[11px] font-semibold">${cp.tipo==='Deducción'?'− resta':'+ suma'} ${money(cp.monto)}</span></span><button onclick="delConceptoPago('${cp.id}')" class="text-red-500 font-bold shrink-0">✕</button></div>`).join("") : `<p class="text-xs text-slate-400 text-center py-3">Aún no hay conceptos. Crea el primero arriba.</p>`; }
 
@@ -5589,7 +5637,7 @@ function solKeyDe(res,x){ const p=res(x); if(p) return "p:"+p.id; const r=(x.rif
 /* Métrica de compra por proveedor, con los datos de Finanzas (en $). Compras y pagos = historial completo; saldo = deuda vigente. */
 function solMetricas(dias){ const res=solResolver(), desde=solDesdeFecha(dias), M=new Map();
   const get=(x)=>{ const k=solKeyDe(res,x); let m=M.get(k); if(!m){ const p=res(x); m={key:k,provId:p?p.id:"",nombre:p?p.nombre:(x.proveedor||"(sin nombre)"),rif:p?(p.rif||""):(x.rif||""),compras:0,nFact:0,pagado:0,fechas:[],ultFecha:"",ultUsd:0,saldo:0}; M.set(k,m); } return m; };
-  (store.facturas_rec||[]).forEach(f=>{ if(!f.fecha||(desde&&f.fecha<desde)) return; const m=get(f), u=solUsd(f.monto,f.moneda); m.compras+=u; m.nFact++; m.fechas.push(f.fecha); if(f.fecha>=m.ultFecha){ m.ultFecha=f.fecha; m.ultUsd=u; } });
+  (store.facturas_rec||[]).forEach(f=>{ if(f.retirada_del_listado||!f.fecha||(desde&&f.fecha<desde)) return; const m=get(f), u=solUsd(f.monto,f.moneda); m.compras+=u; m.nFact++; m.fechas.push(f.fecha); if(f.fecha>=m.ultFecha){ m.ultFecha=f.fecha; m.ultUsd=u; } });
   (store.pagos_prov||[]).forEach(p=>{ const fe=p.fecha_pago||String(p.creado||"").slice(0,10); if(desde&&fe<desde) return; get(p).pagado+=pagoUsd(p); });
   db.list("facturas_rec").forEach(f=>{ get(f).saldo+=frUsd(f); });
   db.list("deudas").forEach(d=>{ if(d.tipo==="Nota de crédito"||d.status==="Pagado total") return; get(d).saldo+=(Number(d.monto)||0)-(Number(d.abonado)||0); });
@@ -5751,7 +5799,7 @@ function finMetrics(mes){
   const gs=db.list("gastos").filter(g=>(g.fecha||"").startsWith(mes)); let gastUsd=0; gs.forEach(g=>{ gastUsd+=gastoMontos(g).usd; });
   const pagos=db.list("pagos_prov").filter(p=>(p.fecha_pago||"").startsWith(mes)); let pagUsd=0; pagos.forEach(p=>{ pagUsd+=pagoUsd(p); });
   const egrUsd=gastUsd+pagUsd; const neto=ingUsd-egrUsd;
-  const frMes=db.list("facturas_rec").filter(f=>(f.fecha||"").startsWith(mes)).length;
+  const frMes=hpFacturasVisibles().filter(f=>(f.fecha||"").startsWith(mes)).length;
   const tx=cierres.length+gs.length+pagos.length+frMes;
   return {mes,ingUsd,gastUsd,pagUsd,egrUsd,neto,tx,nCierres:cierres.length,nGastos:gs.length,nPagos:pagos.length,frMes}; }
 function cambiarFinPeriodo(){ const m=document.getElementById("finMesSel")?.value, y=document.getElementById("finAnioSel")?.value; if(m&&y){ _finMes=y+"-"+m; renderDeudas(); } }
@@ -6028,7 +6076,7 @@ function historialPagosProveedor(pv){ const pagos=db.list("pagos_prov").filter(p
   const facs=db.list("facturas_rec").filter(f=>provCoincide(f,pv)); const facById={}; facs.forEach(f=>{ facById[f.id]=f; }); const facByNum={}; facs.forEach(f=>{ const k=String(f.numero||"").trim().toLowerCase(); if(k&&!facByNum[k]) facByNum[k]=f; });
   const acum={}; const items=[];
   pagos.forEach(pg=>{ const fs=Array.isArray(pg.facturas)&&pg.facturas.length?pg.facturas:[{numero:pg.info_factura||"",monto:Number(pg.total_pagado)||0,fid:""}]; const usd=pagoUsd(pg); const totPg=Number(pg.total_pagado)||Number(pg.total_facturas)||0; const factor=totPg>0?usd/totPg:0;
-    fs.forEach(cf=>{ const num=String(cf.numero||"").trim(); const fac=(cf.fid&&facById[cf.fid])||(num&&facByNum[num.toLowerCase()])||null; const monto=Number(cf.monto)||0; let tipo,ic;
+    fs.forEach(cf=>{ const num=String(cf.numero||"").trim(); const fac=(cf.fid ? facById[cf.fid] : num&&facByNum[num.toLowerCase()])||null; const monto=Number(cf.monto)||0; let tipo,ic;
       if(fac){ const key=fac.id; const antes=acum[key]||0; const total=Number(fac.monto)||0; acum[key]=antes+monto;
         if(monto>=total-0.005 && antes<0.005){ tipo="Pago total de factura N° "+num; ic="✅"; } else if(acum[key]>=total-0.005){ tipo="Pago final de factura N° "+num+" (cancelada)"; ic="🏁"; } else if(antes<0.005){ tipo="Abono a factura N° "+num; ic="🔹"; } else { tipo="Pago parcial de factura N° "+num; ic="🔸"; }
         items.push({fecha:pg.fecha_pago||String(pg.creado||"").slice(0,10), tipo, ic, numero:num, monto, moneda:pg.moneda||"Bs", usd:monto*factor, banco:pg.banco||"", pagoId:pg.id, facId:fac.id, saldo:Math.max(0,total-acum[key]), totalFac:total, notas:pg.notas||""}); }
@@ -6103,9 +6151,18 @@ async function savePagoProv(id, enviar){ if(!puede("deudas")){ toast("Sin acceso
   try{ let newId=id; if(id){ await db.update("pagos_prov",id,r); } else { newId=(await db.insert("pagos_prov",r)).id; }
     closeModal(); render(); toast("Pago guardado"); if(enviar==='wc') enviarPagoWeChat(newId); else if(enviar) enviarPagoWhatsApp(newId);
   }catch(e){ toast("Error: "+e.message); }finally{ _guardandoPagoDeuda=false; } }
-async function delPagoProv(id){ if(!puedeEditarPagos()){ toast("No tienes permiso para eliminar pagos"); return; } if(_guardandoPagoDeuda || !confirm("¿Eliminar este pago y revertir sus abonos vinculados?")) return;
+async function delPagoProv(id, alEliminar=null){
+  if(!puedeEditarPagos()){ toast("No tienes permiso para eliminar pagos"); return; }
+  const pago=hpRegistroDeuda("pagos_prov",id);
+  if(!pago){ toast("El pago ya no está disponible"); return; }
+  if(_guardandoPagoDeuda || !hpConfirmarEliminarPago(pago)) return;
   _guardandoPagoDeuda=true;
-  try{ await db.remove("pagos_prov",id); closeModal(); render(); toast("Pago eliminado"); }catch(e){ toast("Error: "+e.message); }finally{ _guardandoPagoDeuda=false; } }
+  try{
+    await db.remove("pagos_prov",pago.id);
+    if(alEliminar) alEliminar(); else { closeModal(); render(); }
+    toast("Pago eliminado");
+  }catch(e){ toast("Error: "+e.message); }finally{ _guardandoPagoDeuda=false; }
+}
 function mensajePago(pg){ const tasa=Number(pg.tasa)||tipoCambio; const tp=Number(pg.total_pagado)||0; let bs,usd; if(pg.moneda==="USD"){ usd=tp; bs=tp*tasa; } else { bs=tp; usd=tasa>0?tp/tasa:0; }
   const nums=(pg.facturas||[]).map(f=>f.numero).filter(Boolean).join(", ");
   let m=`*PAGO A PROVEEDOR — ${ajustes.nombre||"Hipposupermarket"}*\n`;
@@ -6157,11 +6214,11 @@ function renderPagosProv(mantenerFoco){ const c=document.getElementById("pagosPr
 }
 /* -------- Facturas / notas de entrega recibidas (cuadro diario) -------- */
 let _frFecha=null, _frTodas=false;
-function renderFacturasRecBox(){ const c=document.getElementById("facturasRecBox"); if(!c) return; const hoyF=hoy(); const l=db.list("facturas_rec").filter(f=>f.fecha===hoyF); if(!l.length){ c.innerHTML=""; return; } const T=totalesFacturasRec(l);
+function renderFacturasRecBox(){ const c=document.getElementById("facturasRecBox"); if(!c) return; const hoyF=hoy(); const l=hpFacturasVisibles().filter(f=>f.fecha===hoyF); if(!l.length){ c.innerHTML=""; return; } const T=totalesFacturasRec(l);
   c.innerHTML=`<div onclick="openFacturasRec()" class="bg-white rounded-2xl p-3 shadow-sm active:bg-slate-50 flex items-center justify-between"><div><p class="text-[11px] text-slate-500">📥 Facturas recibidas hoy</p><p class="font-bold">${l.length} documento(s)</p></div><p class="text-sm font-semibold text-slate-700">${fmt2(T.bs)} Bs${T.usd?" · $"+fmt2(T.usd):""}</p></div>`; }
 function openFacturasRec(){ if(!puede("deudas")){ toast("Sin acceso"); return; } _frFecha=_frFecha||hoy(); renderFacturasRecModal(); }
 function totalesFacturasRec(l){ let bs=0,usd=0; l.forEach(f=>{ const m=Number(f.monto)||0; if(f.moneda==="USD") usd+=m; else bs+=m; }); return {bs,usd}; }
-function renderFacturasRecModal(){ const fecha=_frFecha; const todasList=db.list("facturas_rec");
+function renderFacturasRecModal(){ const fecha=_frFecha; const todasList=hpFacturasVisibles();
   const l=(_frTodas? todasList.slice() : todasList.filter(f=>f.fecha===fecha)).sort((a,b)=> _frTodas ? (String(b.fecha||"").localeCompare(String(a.fecha||""))||String(b.creado||"").localeCompare(String(a.creado||""))) : String(b.creado||"").localeCompare(String(a.creado||"")));
   const T=totalesFacturasRec(l); const otras=todasList.filter(f=>f.fecha!==fecha).length;
   const btn=(on,txt,val)=>`<button onclick="_frTodas=${val};renderFacturasRecModal()" class="flex-1 text-xs font-semibold py-2 rounded-lg ${on?"bg-teal-600 text-white":"bg-slate-200 text-slate-600"}">${txt}</button>`;
@@ -6190,16 +6247,16 @@ async function addFacturaRec(){ if(!puede("deudas")){ toast("Sin acceso"); retur
 let _facturaEnCorreccion=null;
 function openEditarFacturaRec(id){ if(!puedeEditarPagos()){ toast("No tienes permiso para modificar facturas o abonos"); return; }
   const f=hpRegistroDeuda("facturas_rec",id); if(!f) return; _facturaEnCorreccion=f;
-  const pagosLig=(store.pagos_prov||[]).filter(p=>Array.isArray(p.facturas)&&p.facturas.some(x=>x&&x.fid===id));
+  const pagosLig=hpPagosVinculadosFactura(id);
   openModal2(`<h3 class="font-bold text-lg mb-1">✎ Editar ${esc(f.tipo||"documento")}</h3><p class="text-xs text-slate-500 mb-3">${esc(f.proveedor||"—")}${f.rif?" · "+esc(f.rif):""}. Corrige montos, número, tipo o el abono acumulado.</p>
     <div class="space-y-3"><div class="grid grid-cols-2 gap-3"><div><label class="text-xs text-slate-500">N° documento</label><input id="ef_numero" value="${esc(f.numero||"")}" class="w-full px-3 py-2 rounded-xl border border-slate-200"></div><div><label class="text-xs text-slate-500">Fecha</label><input id="ef_fecha" type="date" value="${esc(f.fecha||"")}" class="w-full px-3 py-2 rounded-xl border border-slate-200"></div></div>
     <div class="grid grid-cols-2 gap-3"><div><label class="text-xs text-slate-500">Tipo</label><select id="ef_tipo" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white">${["Factura fiscal","Nota de entrega","Factura","Nota de crédito","Otro"].map(t=>`<option ${t===(f.tipo||"Factura")?"selected":""}>${t}</option>`).join("")}${["Factura fiscal","Nota de entrega","Factura","Nota de crédito","Otro"].includes(f.tipo||"Factura")?"":`<option selected>${esc(f.tipo)}</option>`}</select></div><div><label class="text-xs text-slate-500">Moneda</label><select id="ef_moneda" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"><option ${esUSDmon(f.moneda)?"":"selected"}>Bs</option><option ${esUSDmon(f.moneda)?"selected":""}>USD</option></select></div></div>
     <div class="grid grid-cols-2 gap-3"><div><label class="text-xs text-slate-500">Monto total</label><input id="ef_monto" type="number" step="any" value="${Number(f.monto)||0}" class="w-full px-3 py-2 rounded-xl border border-slate-200"></div><div><label class="text-xs text-slate-500">Abonado / pagado acumulado</label><input id="ef_abonado" type="number" step="any" value="${Number(f.abonado)||0}" class="w-full px-3 py-2 rounded-xl border border-slate-200"></div></div>
     <div><label class="text-xs text-slate-500">Rubro</label><select id="ef_rubro" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white">${optionsRubros(f.rubro||"","(sin rubro)")}</select></div>
     <div><label class="text-xs text-slate-500">Notas</label><input id="ef_notas" value="${esc(f.notas||"")}" class="w-full px-3 py-2 rounded-xl border border-slate-200"></div>
-    ${pagosLig.length?`<div class="bg-slate-50 rounded-xl p-2 text-[11px] text-slate-600"><b>Pagos vinculados (${pagosLig.length}):</b> ${pagosLig.map(p=>`<button onclick="closeModal2();closeModal();openPagoProv('${p.id}')" class="underline text-teal-700">${esc(p.fecha_pago||"")} · ${fmt2(p.facturas.filter(x=>x.fid===id).reduce((s,x)=>s+(Number(x.monto)||0),0))} ${esc(p.moneda||"")}</button>`).join(" · ")}. Si corriges un pago, el abonado se recalcula desde el pago.</div>`:""}
+    ${pagosLig.length?`<div class="bg-slate-50 rounded-xl p-2 text-xs text-slate-600"><button type="button" data-id="${esc(f.id)}" onclick="hpAbrirPagosFactura(this.dataset.id)" class="font-semibold underline text-teal-700">Ver pagos vinculados (${pagosLig.length})</button></div>`:""}
     <p class="text-[10px] text-amber-700 bg-amber-50 rounded-xl px-3 py-2">El «abonado acumulado» define el saldo pendiente (monto − abonado). Corrígelo solo si hay un error; los abonos normales se registran con «Abonar».</p></div>
-    <div class="flex gap-2 mt-4"><button onclick="saveEditarFacturaRec('${id}')" class="flex-1 bg-teal-700 text-white font-semibold py-2.5 rounded-xl">Guardar cambios</button><button onclick="delFacturaRec('${id}')" class="px-4 bg-red-100 text-red-700 font-semibold py-2.5 rounded-xl">Eliminar</button><button onclick="closeModal2()" class="px-4 bg-slate-200 font-semibold py-2.5 rounded-xl">Cancelar</button></div>`); }
+    <div class="flex flex-wrap gap-2 mt-4"><button onclick="saveEditarFacturaRec('${id}')" class="flex-1 bg-teal-700 text-white font-semibold py-2.5 rounded-xl">Guardar cambios</button><button type="button" data-id="${esc(f.id)}" onclick="hpAbrirEliminarFactura(this.dataset.id,true)" class="px-4 bg-red-100 text-red-700 font-semibold py-2.5 rounded-xl">Eliminar</button><button onclick="closeModal2()" class="px-4 bg-slate-200 font-semibold py-2.5 rounded-xl">Cancelar</button></div>`); }
 function hpRefrescarVistaDeFactura(){
   if(!document.getElementById("modal").classList.contains("hidden")){
     if(document.getElementById("fr_prov_txt")) renderFacturasRecModal();
@@ -6217,11 +6274,6 @@ async function saveEditarFacturaRec(id){
       {monto:_facturaEnCorreccion.monto,abonado:_facturaEnCorreccion.abonado});
     closeModal2(); hpRefrescarVistaDeFactura(); toast("Documento actualizado");
   }catch(e){ if(!errorColumnaRubro(e)) toast("Error: "+e.message); }
-}
-async function delFacturaRec(id){
-  if(!puedeEditarPagos()){ toast("No tienes permiso para eliminar facturas o notas de entrega"); return; }
-  if(!confirm("¿Eliminar este documento? Los pagos vinculados conservarán su registro.")) return;
-  try{ await db.remove("facturas_rec",id); closeModal2(); hpRefrescarVistaDeFactura(); toast("Documento eliminado"); }catch(e){ toast("Error: "+e.message); }
 }
 
 /* ================= GASTOS (fijos y variables) ================= */
@@ -6564,11 +6616,11 @@ async function deshacerReinicioDeuda(){ if(!esGerencia()) return; if(!confirm("�
 
 /* --- Vista propia de Facturas recibidas (mosaico de Caja y Finanzas) --- */
 function renderFacturasRecView(){ if(!puede("deudas")) return; const c=document.getElementById("listaFacturasRec"); if(!c) return;
-  const all=db.list("facturas_rec"); const T=totalesFacturasRec(all); const pendUsd=facturasRecUsdTot(); const deuda=deudaPendienteUsd();
+  const all=hpFacturasVisibles(); const T=totalesFacturasRec(all); const pendUsd=facturasRecUsdTot(); const deuda=deudaPendienteUsd();
   const rz=document.getElementById("frvResumen");
   if(rz){ rz.innerHTML=`<div class="bg-slate-800 text-white rounded-2xl p-3 mb-1"><div class="flex items-center justify-between"><span class="text-xs text-slate-300">Total facturas recibidas (${all.length})</span><span class="font-bold">${fmt2(T.bs)} Bs${T.usd?" · $"+fmt2(T.usd):""}</span></div>
     <div class="flex items-center justify-between mt-1 pt-1 border-t border-white/10"><span class="text-xs text-slate-300">Pendiente (se suma a la deuda)</span><span class="font-semibold text-amber-300">${money(pendUsd)}</span></div></div>
-    <div onclick="show('deudas')" class="bg-white rounded-xl px-3 py-2 shadow-sm flex items-center justify-between active:bg-slate-50 mb-1"><span class="text-xs text-slate-500">📊 Deuda pendiente total (incluye estas facturas)</span><span class="font-bold ${deuda>0?'text-red-600':'text-emerald-600'}">${money(deuda)} ›</span></div>`+htmlCorteDeuda()+htmlDeudaPorRubro(false); }
+    <div onclick="show('deudas')" class="bg-white rounded-xl px-3 py-2 shadow-sm flex items-center justify-between active:bg-slate-50 mb-1"><span class="text-xs text-slate-500">📊 Deuda pendiente total</span><span class="font-bold ${deuda>0?'text-red-600':'text-emerald-600'}">${money(deuda)} ›</span></div>`+htmlCorteDeuda()+htmlDeudaPorRubro(false); }
   { const br=document.getElementById("frvBtnRubros"); if(br) br.style.display=puedeRubros()?"":"none"; }
   const sr=document.getElementById("frvRubro"); if(sr){ const cur=sr.value; sr.innerHTML=`<option value="">🏷 Todos los rubros</option><option value="__sin__">— Sin rubro —</option>`+rubrosOrden().map(r=>`<option value="${esc(r.id)}">${esc(r.nombre)}</option>`).join(""); sr.value=[...sr.options].some(o=>o.value===cur)?cur:""; }
   const q=(document.getElementById("frvBuscar")?.value||"").trim().toLowerCase();
@@ -6595,32 +6647,42 @@ function renderFacturasRecView(){ if(!puede("deudas")) return; const c=document.
 }
 
 /* -------- Facturas recibidas AGRUPADAS POR PROVEEDOR + abonos por factura -------- */
-let _fpBuscar="";
-function openFacturasProv(){ if(!puede("deudas")){ toast("Sin acceso"); return; } _fpBuscar=""; renderFacturasProv(); }
-function renderFacturasProv(){ const q=_fpBuscar.trim().toLowerCase();
-  let l=db.list("facturas_rec"); if(q) l=l.filter(f=>[f.proveedor,f.rif,f.numero].join(" ").toLowerCase().includes(q));
+let _fpBuscar="", _fpRetiradas=false;
+function openFacturasProv(){ if(!puede("deudas")){ toast("Sin acceso"); return; } _fpBuscar=""; _fpRetiradas=false; renderFacturasProv(); }
+function renderFacturasProv(enfocarBusqueda=true){ const q=_fpBuscar.trim().toLowerCase();
+  let l=_fpRetiradas?db.list("facturas_rec").filter(f=>f.retirada_del_listado):hpFacturasVisibles();
+  if(q) l=l.filter(f=>[f.proveedor,f.rif,f.numero].join(" ").toLowerCase().includes(q));
+  const editar=puedeEditarPagos();
   const groups={};
   l.forEach(f=>{ const k=f.proveedor_id||("n:"+(f.proveedor||"—").toLowerCase()); if(!groups[k]) groups[k]={nombre:f.proveedor||"—", rif:f.rif||"", items:[]}; groups[k].items.push(f); });
   const arr=Object.values(groups).sort((a,b)=>(a.nombre||"").localeCompare(b.nombre||""));
-  let granUsd=0, granCount=0, granPagUsd=0;
+  let granUsd=0, granCount=0;
   const body=arr.map(g=>{ const items=g.items.sort((a,b)=>String(a.numero||"").localeCompare(String(b.numero||""),undefined,{numeric:true}));
     let subUsd=0; granCount+=items.length;
     const rows=items.map(f=>{ const mon=Number(f.monto)||0, ab=Number(f.abonado)||0, pend=frPend(f); const pagada=pend<=0.001 && mon>0; subUsd+=frUsd(f);
-      return `<div class="flex items-center justify-between gap-2 px-2 py-1.5 border-b border-slate-100 text-sm">
+      return `<div class="flex flex-wrap items-center justify-between gap-2 px-2 py-1.5 border-b border-slate-100 text-sm">
         <div class="min-w-0"><p class="font-medium truncate">N° ${esc(f.numero||"—")} <span class="text-[10px] text-slate-400">${esc(f.tipo||"")}${f.fecha?" · "+esc(f.fecha):""}</span></p>
           <p class="text-[11px] text-slate-500 truncate">Monto ${fmt2(mon)} ${esc(f.moneda||"Bs")}${ab?` · abonado ${fmt2(ab)}`:""} · <b class="${pagada?'text-emerald-600':'text-red-600'}">${pagada?"PAGADA ✓":"pend "+fmt2(pend)+" "+esc(f.moneda||"Bs")}</b></p></div>
-        ${pagada?"":`<button onclick="openAbonoFactura('${f.id}')" class="text-[11px] bg-emerald-600 text-white font-semibold px-2 py-1.5 rounded-lg shrink-0">Abonar</button>`}${puedeEditarPagos()?`<button onclick="openEditarFacturaRec('${f.id}')" class="text-[11px] bg-slate-200 text-slate-700 font-semibold px-2 py-1.5 rounded-lg shrink-0" title="Editar / corregir abono">Editar</button>`:""}${hpHistorialFacturaBoton(f.id)}</div>`; }).join("");
+        <div class="flex flex-wrap items-center gap-1">
+          ${pagada?"":`<button type="button" data-id="${esc(f.id)}" onclick="openAbonoFactura(this.dataset.id)" class="text-[11px] bg-emerald-600 text-white font-semibold px-2 py-1.5 rounded-lg">Abonar</button>`}
+          ${editar?`<button type="button" data-id="${esc(f.id)}" onclick="openEditarFacturaRec(this.dataset.id)" class="text-[11px] bg-slate-200 text-slate-700 font-semibold px-2 py-1.5 rounded-lg">Editar</button>`:""}
+          <button type="button" data-id="${esc(f.id)}" onclick="hpAbrirPagosFactura(this.dataset.id)" class="text-[11px] bg-slate-100 text-slate-700 font-semibold px-2 py-1.5 rounded-lg">Pagos</button>
+          ${hpHistorialFacturaBoton(f.id)}
+          ${editar?`<button type="button" data-id="${esc(f.id)}" onclick="hpAbrirEliminarFactura(this.dataset.id)" class="text-[11px] bg-red-100 text-red-700 font-semibold px-2 py-1.5 rounded-lg">Eliminar</button>`:""}
+        </div></div>`; }).join("");
     granUsd+=subUsd;
     return `<div class="bg-white rounded-xl shadow-sm mb-2 overflow-hidden">
       <div class="bg-slate-100 px-3 py-2 flex items-center justify-between"><div class="min-w-0"><p class="font-bold text-sm truncate">${esc(g.nombre)}</p>${g.rif?`<p class="text-[10px] text-slate-500">${esc(g.rif)}</p>`:""}</div>
         <div class="text-right shrink-0"><p class="text-[11px] text-slate-500">${items.length} factura(s)</p><p class="text-sm font-bold text-slate-700">${money(subUsd)}</p></div></div>
       ${rows}</div>`; }).join("");
-  openModal(`<h3 class="font-bold text-lg mb-1">🧾 Facturas por proveedor</h3><p class="text-xs text-slate-500 mb-2">Facturas recibidas agrupadas por proveedor. Puedes abonar sobre una factura.</p>
-    <input id="hpFacturasProvBuscar" value="${esc(_fpBuscar)}" oninput="_fpBuscar=this.value;renderFacturasProv()" placeholder="🔎 Proveedor, RIF o N° de factura" class="w-full mb-2 px-3 py-2 rounded-xl border border-slate-200 text-sm">
-    <div class="bg-slate-800 text-white rounded-xl px-3 py-2 mb-2 text-sm flex items-center justify-between"><span>${arr.length} proveedor(es) · ${granCount} factura(s)</span><span class="font-bold">Pendiente ${money(granUsd)}</span></div>
-    <div class="max-h-[60vh] overflow-y-auto">${body|| `<p class="text-sm text-slate-400 text-center py-6">${q?"Sin coincidencias.":"No hay facturas recibidas cargadas."}</p>`}</div>
+  openModal(`<h3 class="font-bold text-lg mb-2">🧾 Facturas por proveedor</h3>
+    <input id="hpFacturasProvBuscar" value="${esc(_fpBuscar)}" oninput="_fpBuscar=this.value;renderFacturasProv()" placeholder="🔎 Proveedor, RIF o N° de factura" aria-label="Buscar factura por proveedor, RIF o número" class="w-full mb-2 px-3 py-2 rounded-xl border border-slate-200 text-sm">
+    <label class="mb-2 flex items-center gap-2 text-sm"><input type="checkbox" id="hpFacturasProvRetiradas" ${_fpRetiradas?"checked":""} onchange="_fpRetiradas=this.checked;renderFacturasProv(false);document.getElementById('hpFacturasProvRetiradas').focus()">Ver facturas retiradas</label>
+    ${_fpRetiradas?`<p class="mb-2 text-xs text-slate-600">El saldo de estas facturas sigue incluido en la deuda total.</p>`:""}
+    <div class="bg-slate-800 text-white rounded-xl px-3 py-2 mb-2 text-sm flex flex-wrap items-center justify-between gap-1"><span>${arr.length} proveedor(es) · ${granCount} factura(s)</span><span class="font-bold">Pendiente en la lista ${money(granUsd)}</span></div>
+    <div class="max-h-[60vh] overflow-y-auto">${body|| `<p class="text-sm text-slate-400 text-center py-6">${q?"Sin coincidencias.":_fpRetiradas?"No hay facturas retiradas.":"No hay facturas recibidas cargadas."}</p>`}</div>
     <button onclick="closeModal()" class="w-full mt-3 bg-slate-200 font-semibold py-2.5 rounded-xl">Cerrar</button>`);
-  const inp=document.querySelector('#modalContent input'); if(inp){ inp.focus(); inp.setSelectionRange(inp.value.length,inp.value.length); } }
+  const inp=document.getElementById("hpFacturasProvBuscar"); if(enfocarBusqueda&&inp){ inp.focus(); inp.setSelectionRange(inp.value.length,inp.value.length); } }
 function openAbonoFactura(id){ if(!puede("deudas")){ toast("Sin acceso"); return; } const f=db.list("facturas_rec").find(x=>x.id===id); if(!f) return;
   const mon=Number(f.monto)||0, ab=Number(f.abonado)||0, pend=frPend(f);
   openModal(`<h3 class="font-bold text-lg mb-1">Abonar a factura</h3>
@@ -6659,7 +6721,7 @@ function abonoTotalFactura(id){ return saveAbonoFactura(id,true); }
 /* -------- Conciliación diaria: cuenta facturas vinculadas a movimientos y captura referencias faltantes -------- */
 let _cfFecha=null;
 function proveedorKeyCf(x){ const rif=dupAlfanum(x&&x.rif); if(rif) return "rif:"+rif; if(x&&x.proveedor_id) return "id:"+dupTexto(x.proveedor_id); return "nom:"+dupTexto(x&&(x.proveedor||x.nombre)||""); }
-function resolverFacturaPago(cf,pg){ const facs=db.list("facturas_rec"); if(cf&&cf.fid){ const f=facs.find(x=>x.id===cf.fid); if(f) return f; }
+function resolverFacturaPago(cf,pg){ const facs=db.list("facturas_rec"); if(cf?.fid) return facs.find(f=>String(f.id)===String(cf.fid))||null;
   const num=dupAlfanum(cf&&cf.numero); if(!num) return null; return facs.find(f=>{ if(dupAlfanum(f.numero)!==num) return false;
     if(f.proveedor_id&&pg.proveedor_id) return f.proveedor_id===pg.proveedor_id;
     const fr=dupAlfanum(f.rif), pr=dupAlfanum(pg.rif); if(fr&&pr) return fr===pr;
@@ -6869,11 +6931,11 @@ function render(){
 }
 
 /* ===================== DATOS / RESPALDO ===================== */
-function exportarJSON(){ const blob=new Blob([JSON.stringify(store,null,2)],{type:"application/json"}); const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="respaldo_supergestion.json"; a.click(); }
+async function exportarJSON(){ if(!esGerencia()) return; if(USE_CLOUD){ try{ await hpCargarNominaGerenciaPin(); }catch(e){ toast("No se pudo preparar el respaldo. "+e.message); return; } } if(!esGerencia()) return; const blob=new Blob([JSON.stringify(store,null,2)],{type:"application/json"}); const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="respaldo_supergestion.json"; a.click(); }
 /* Respaldo de FINANZAS a Excel (facturas recibidas, deudas y pagos). Re-importable por «Importar Excel». */
 function exportarRespaldoFinanzas(){ if(!puede("deudas")){ toast("Sin acceso"); return; } if(!window.XLSX){ toast("No se pudo cargar el Excel (revisa tu conexión)."); return; }
   const wb=XLSX.utils.book_new();
-  const fac=(store.facturas_rec||[]).map(f=>({Fecha:f.fecha||"","N Factura":f.numero||"",Proveedor:f.proveedor||"",RIF:f.rif||"",Total:Number(f.monto)||0,Moneda:f.moneda||"Bs",Tipo:f.tipo||"",Rubro:rubroNombre(f.rubro),Abonado:Number(f.abonado)||0,Notas:f.notas||""}));
+  const fac=(store.facturas_rec||[]).map(f=>({Fecha:f.fecha||"","N Factura":f.numero||"",Proveedor:f.proveedor||"",RIF:f.rif||"",Total:Number(f.monto)||0,Moneda:f.moneda||"Bs",Tipo:f.tipo||"",Rubro:rubroNombre(f.rubro),Abonado:Number(f.abonado)||0,Notas:f.notas||"","Retirada del listado":f.retirada_del_listado?"Sí":""}));
   const deu=(store.deudas||[]).map(d=>({Proveedor:d.proveedor||"",RIF:d.rif||"",Tipo:d.tipo||"Deuda",Monto:Number(d.monto)||0,Abonado:Number(d.abonado)||0,Fecha:d.fecha||"",Status:d.status||"",Notas:d.notas||""}));
   const pag=(store.pagos_prov||[]).map(p=>({Proveedor:p.proveedor||"",RIF:p.rif||"","Fecha pago":p.fecha_pago||"",Referencia:p.referencia_pago||"","Total pagado":Number(p.total_pagado)||0,Moneda:p.moneda||"Bs",Tasa:Number(p.tasa)||0,Banco:p.banco||"",Notas:p.notas||""}));
   const gas=db.list("gastos").map(g=>{ const m=gastoMontos(g); return {Fecha:g.fecha||"",Tipo:g.tipo||"",Categoria:g.categoria||"",Descripcion:g.descripcion||"",Monto:Number(g.monto)||0,Moneda:g.moneda||"Bs","Forma de pago":g.forma_pago||"",Banco:g.banco||"",Tasa:Number(g.tasa)||0,"Tasa USDT":Number(g.tasa_alt)||0,"Total Bs":Math.round(m.bs*100)/100,"Total $":Math.round(m.usd*100)/100,Notas:g.notas||""}; });
@@ -6889,7 +6951,7 @@ async function importarJSON(ev){ if(!esGerencia()) return; const file=ev.target.
       const existentes=new Set((store[t]||[]).map(r=>r.id)); const vistos=(store[t]||[]).slice(), nuevos=[]; for(const r of rows){ if(!r||!r.id||existentes.has(r.id)) continue; if(duplicadoEn(t,r,vistos)){ omitidosDuplicados++; continue; } nuevos.push(r); vistos.push(r); } if(!nuevos.length) continue; let ok=0;
       const normales=[];
       for(const r of nuevos){
-        if(!hpEscrituraPrivada(t,r.id)){ normales.push(r); continue; }
+        if(!hpEscrituraPrivada(t,r.id,r)){ normales.push(r); continue; }
         try{ if(await hpEscribirRegistro(t,"restaurar",r.id,r)) ok++; }
         catch(e){ fallidos++; if(errores.length<8) errores.push(t+" · "+r.id+": "+e.message); }
       }
